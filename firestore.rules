@@ -1,0 +1,286 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isFarmMemberDoc(farmData) {
+      return isVerified() && farmData.memberUids is list && request.auth.uid in farmData.memberUids;
+    }
+
+    function isParentFarmMember(farmId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/farms/$(farmId))
+        && (request.auth.uid in get(/databases/$(database)/documents/farms/$(farmId)).data.memberUids);
+    }
+
+    // Validation Blueprints
+    function isValidFarm(data) {
+      return data.keys().hasAll([
+          'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
+          'breed', 'trayPriceKes', 'ownerUid', 'memberUids',
+          'inviteLocked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
+          'breed', 'trayPriceKes', 'ownerUid', 'memberUids',
+          'inviteLocked', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidDateStr(data.arrivalDate)
+        && data.initialChicks is int && data.initialChicks >= 1 && data.initialChicks <= 50000
+        && data.currentLiveChicks is int && data.currentLiveChicks >= 0 && data.currentLiveChicks <= 50000
+        && data.currentLiveChicks <= data.initialChicks
+        && data.breed is string && data.breed == 'commercial_layers'
+        && data.trayPriceKes is number && data.trayPriceKes >= 0 && data.trayPriceKes <= 5000
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 5
+        && data.memberUids[0] is string
+        && data.ownerUid in data.memberUids
+        && data.inviteLocked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'category', 'title', 'amountKes', 'quantityLabel', 'date',
+          'notes', 'needsCostReview', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'category', 'title', 'amountKes', 'quantityLabel', 'date',
+          'notes', 'needsCostReview', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.category is string && data.category in ['feed', 'vaccine', 'medicine', 'extra']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.amountKes is number && data.amountKes >= 0 && data.amountKes <= 10000000
+        && data.quantityLabel is string && data.quantityLabel.size() <= 60
+        && isValidDateStr(data.date)
+        && data.notes is string && data.notes.size() <= 250
+        && data.needsCostReview is bool
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMortalityLog(data) {
+      return data.keys().hasAll(['date', 'countDied', 'reason', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['date', 'countDied', 'reason', 'createdByUid', 'createdAt'])
+        && isValidDateStr(data.date)
+        && data.countDied is int && data.countDied >= 1 && data.countDied <= 50000
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 160
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVaccine(data) {
+      return data.keys().hasAll([
+          'orderIndex', 'name', 'stageLabel', 'scheduledDate', 'status',
+          'costKes', 'method', 'completedDate', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderIndex', 'name', 'stageLabel', 'scheduledDate', 'status',
+          'costKes', 'method', 'completedDate', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 30
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.stageLabel is string && data.stageLabel.size() >= 1 && data.stageLabel.size() <= 80
+        && isValidDateStr(data.scheduledDate)
+        && data.status is string && data.status in ['completed', 'upcoming']
+        && data.costKes is number && data.costKes >= 0 && data.costKes <= 1000000
+        && data.method is string && data.method.size() >= 1 && data.method.size() <= 80
+        && data.completedDate is string && data.completedDate.size() <= 10
+        && (data.completedDate == '' || isValidDateStr(data.completedDate))
+        && data.notes is string && data.notes.size() <= 250
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEggLog(data) {
+      return data.keys().hasAll([
+          'date', 'periodType', 'traysCount', 'looseEggs', 'pricePerTrayKes',
+          'totalIncomeKes', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'periodType', 'traysCount', 'looseEggs', 'pricePerTrayKes',
+          'totalIncomeKes', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidDateStr(data.date)
+        && data.periodType is string && data.periodType in ['daily', 'weekly']
+        && data.traysCount is int && data.traysCount >= 0 && data.traysCount <= 5000
+        && data.looseEggs is int && data.looseEggs >= 0 && data.looseEggs <= 29
+        && data.pricePerTrayKes is number && data.pricePerTrayKes >= 0 && data.pricePerTrayKes <= 5000
+        && data.totalIncomeKes is number && data.totalIncomeKes >= 0 && data.totalIncomeKes <= 10000000
+        && data.notes is string && data.notes.size() <= 200
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // /farms/{farmId}
+    match /farms/{farmId} {
+      allow list: if false;
+      allow get: if isVerified() && isValidId(farmId) && isFarmMemberDoc(existing());
+      allow create: if isVerified()
+        && isValidId(farmId)
+        && isValidFarm(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().memberUids == [request.auth.uid]
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(farmId) && isValidFarm(incoming()) && (
+        // Action: Join Farm via Secret Farm Key (when unlocked and under 5 members)
+        (
+          existing().inviteLocked == false
+          && existing().memberUids.size() < 5
+          && !(request.auth.uid in existing().memberUids)
+          && request.auth.uid in incoming().memberUids
+          && incoming().memberUids.hasAll(existing().memberUids)
+          && incoming().memberUids.size() == existing().memberUids.size() + 1
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+        )
+        ||
+        // Action: Member Update Farm Settings or Flock Count
+        (
+          isFarmMemberDoc(existing())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
+            'trayPriceKes', 'inviteLocked', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isVerified() && isValidId(farmId) && existing().ownerUid == request.auth.uid;
+
+      // Subcollection: Expenses
+      match /expenses/{expenseId} {
+        allow list: if isVerified() && isParentFarmMember(farmId);
+        allow get: if isVerified() && isValidId(farmId) && isValidId(expenseId) && isParentFarmMember(farmId);
+        allow create: if isVerified()
+          && isValidId(farmId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentFarmMember(farmId);
+        allow update: if isVerified()
+          && isValidId(farmId)
+          && isValidId(expenseId)
+          && isValidExpense(incoming())
+          && isParentFarmMember(farmId)
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'title', 'amountKes', 'quantityLabel', 'date',
+            'notes', 'needsCostReview', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(farmId) && isValidId(expenseId) && isParentFarmMember(farmId);
+      }
+
+      // Subcollection: Mortality Logs
+      match /mortalityLogs/{logId} {
+        allow list: if isVerified() && isParentFarmMember(farmId);
+        allow get: if isVerified() && isValidId(farmId) && isValidId(logId) && isParentFarmMember(farmId);
+        allow create: if isVerified()
+          && isValidId(farmId)
+          && isValidId(logId)
+          && isValidMortalityLog(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isParentFarmMember(farmId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(farmId) && isValidId(logId) && isParentFarmMember(farmId);
+      }
+
+      // Subcollection: Vaccines
+      match /vaccines/{vaccineId} {
+        allow list: if isVerified() && isParentFarmMember(farmId);
+        allow get: if isVerified() && isValidId(farmId) && isValidId(vaccineId) && isParentFarmMember(farmId);
+        allow create: if isVerified()
+          && isValidId(farmId)
+          && isValidId(vaccineId)
+          && isValidVaccine(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentFarmMember(farmId);
+        allow update: if isVerified()
+          && isValidId(farmId)
+          && isValidId(vaccineId)
+          && isValidVaccine(incoming())
+          && isParentFarmMember(farmId)
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'orderIndex', 'name', 'stageLabel', 'scheduledDate', 'status',
+            'costKes', 'method', 'completedDate', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(farmId) && isValidId(vaccineId) && isParentFarmMember(farmId);
+      }
+
+      // Subcollection: Egg Logs
+      match /eggLogs/{eggLogId} {
+        allow list: if isVerified() && isParentFarmMember(farmId);
+        allow get: if isVerified() && isValidId(farmId) && isValidId(eggLogId) && isParentFarmMember(farmId);
+        allow create: if isVerified()
+          && isValidId(farmId)
+          && isValidId(eggLogId)
+          && isValidEggLog(incoming())
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isParentFarmMember(farmId);
+        allow update: if isVerified()
+          && isValidId(farmId)
+          && isValidId(eggLogId)
+          && isValidEggLog(incoming())
+          && isParentFarmMember(farmId)
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'periodType', 'traysCount', 'looseEggs', 'pricePerTrayKes',
+            'totalIncomeKes', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(farmId) && isValidId(eggLogId) && isParentFarmMember(farmId);
+      }
+    }
+  }
+}

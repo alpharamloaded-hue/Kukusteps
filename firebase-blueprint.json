@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "Farm": {
+      "title": "Farm",
+      "description": "Synced poultry flock profile and settings shared via secret farm PIN and Google membership.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "arrivalDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "initialChicks": { "type": "integer" },
+        "currentLiveChicks": { "type": "integer" },
+        "breed": { "type": "string", "enum": ["commercial_layers"] },
+        "trayPriceKes": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "memberUids": { "type": "array" },
+        "inviteLocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "arrivalDate",
+        "initialChicks",
+        "currentLiveChicks",
+        "breed",
+        "trayPriceKes",
+        "ownerUid",
+        "memberUids",
+        "inviteLocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Categorized poultry farm cost in KES.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["feed", "vaccine", "medicine", "extra"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amountKes": { "type": "number" },
+        "quantityLabel": { "type": "string", "maxLength": 60 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "notes": { "type": "string", "maxLength": 250 },
+        "needsCostReview": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "title",
+        "amountKes",
+        "quantityLabel",
+        "date",
+        "notes",
+        "needsCostReview",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MortalityLog": {
+      "title": "MortalityLog",
+      "description": "Record of chick mortality events and causes.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "countDied": { "type": "integer" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "countDied", "reason", "createdByUid", "createdAt"]
+    },
+    "Vaccine": {
+      "title": "Vaccine",
+      "description": "Kenyan commercial layer vaccination schedule milestone.",
+      "type": "object",
+      "properties": {
+        "orderIndex": { "type": "integer" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "stageLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scheduledDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["completed", "upcoming"] },
+        "costKes": { "type": "number" },
+        "method": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "completedDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 250 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderIndex",
+        "name",
+        "stageLabel",
+        "scheduledDate",
+        "status",
+        "costKes",
+        "method",
+        "completedDate",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EggLog": {
+      "title": "EggLog",
+      "description": "Daily or weekly egg production entry in trays for break-even tracking.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "periodType": { "type": "string", "enum": ["daily", "weekly"] },
+        "traysCount": { "type": "integer" },
+        "looseEggs": { "type": "integer" },
+        "pricePerTrayKes": { "type": "number" },
+        "totalIncomeKes": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "date",
+        "periodType",
+        "traysCount",
+        "looseEggs",
+        "pricePerTrayKes",
+        "totalIncomeKes",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "Root farm document identified by unguessable SHA-256 hash of farm name + secret PIN."
+    },
+    "/farms/{farmId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Farm expense entries categorized by feed, vaccine, medicine, or extra."
+    },
+    "/farms/{farmId}/mortalityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MortalityLog" },
+      "description": "Chick mortality history logs."
+    },
+    "/farms/{farmId}/vaccines/{vaccineId}": {
+      "schema": { "$ref": "#/entities/Vaccine" },
+      "description": "Kenyan commercial layer vaccination schedule and cost records."
+    },
+    "/farms/{farmId}/eggLogs/{eggLogId}": {
+      "schema": { "$ref": "#/entities/EggLog" },
+      "description": "Egg tray production logs used to track break-even."
+    }
+  }
+}

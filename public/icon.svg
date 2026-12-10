@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgBadge" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#277249"/>
+      <stop offset="100%" stop-color="#16462B"/>
+    </linearGradient>
+    <linearGradient id="henPlumage" x1="160" y1="130" x2="360" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="65%" stop-color="#F5EFE2"/>
+      <stop offset="100%" stop-color="#E3D9C5"/>
+    </linearGradient>
+    <linearGradient id="combRed" x1="210" y1="80" x2="340" y2="175" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#B91C1C"/>
+    </linearGradient>
+    <linearGradient id="beakGold" x1="115" y1="220" x2="188" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rich Forest Green App Icon Canvas -->
+  <rect width="512" height="512" rx="112" fill="url(#bgBadge)"/>
+  <!-- Soft Warm Sun Halo -->
+  <circle cx="256" cy="272" r="184" fill="#FDE68A" fill-opacity="0.14"/>
+
+  <!-- Left Beak (facing left like classic illustrated rooster emblem) -->
+  <path d="M186 222L108 248L188 264Z" fill="url(#beakGold)"/>
+  <path d="M188 248L124 252L188 264Z" fill="#B45309"/>
+
+  <!-- Scalloped Ruby-Red Comb -->
+  <path d="M196 184C178 148 202 108 236 124C244 88 284 78 302 112C322 88 358 106 350 144C374 148 378 182 348 198C314 210 226 208 196 184Z" fill="url(#combRed)"/>
+  <!-- Comb highlight -->
+  <path d="M214 148C218 134 228 130 236 134" stroke="#FCA5A5" stroke-width="8" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- Main Hen Head & Scalloped Feathered Neck Ruffle -->
+  <path d="M182 232C182 178 226 146 274 146C326 146 364 184 364 242C364 288 376 340 392 382L356 410L328 386L298 416L268 388L236 416L208 386L176 406C184 358 182 288 182 232Z" fill="url(#henPlumage)"/>
+
+  <!-- Subtle neck shadow & speckles -->
+  <path d="M294 256C328 274 354 328 364 382" stroke="#DDD2BC" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="242" cy="316" r="5" fill="#D2C5AC"/>
+  <circle cx="268" cy="338" r="6" fill="#D2C5AC"/>
+  <circle cx="298" cy="312" r="4.5" fill="#D2C5AC"/>
+  <circle cx="322" cy="346" r="5.5" fill="#D2C5AC"/>
+  <circle cx="218" cy="346" r="4.5" fill="#D2C5AC"/>
+
+  <!-- Red Wattle under beak -->
+  <path d="M192 264C172 276 168 310 190 322C210 332 224 310 218 284C215 272 204 264 192 264Z" fill="url(#combRed)"/>
+
+  <!-- Warm Ear Patch & Expressive Eye -->
+  <ellipse cx="238" cy="222" rx="28" ry="22" fill="#E6DEC9"/>
+  <circle cx="228" cy="220" r="14" fill="#1C231D"/>
+  <circle cx="223" cy="215" r="5" fill="#FFFFFF"/>
+  <circle cx="233" cy="225" r="2.2" fill="#FFFFFF" opacity="0.7"/>
+</svg>

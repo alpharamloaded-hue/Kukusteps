@@ -1,0 +1,518 @@
+import {
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  EggLogDoc,
+  EggPeriodType,
+  ExpenseCategory,
+  ExpenseDoc,
+  FarmDoc,
+  MortalityLogDoc,
+  SCHEMA_LIMITS,
+  VaccineDoc,
+  VaccineStatus,
+} from '../types';
+import { auth, db, deriveFarmId, handleFirestoreError, OperationType } from './firebase';
+import {
+  DEFAULT_SEED_EXPENSES,
+  DEFAULT_SEED_MORTALITY,
+  DEFAULT_SEED_VACCINES,
+} from './poultryStandards';
+
+function clampString(val: string, max: number): string {
+  return val.trim().slice(0, max);
+}
+
+function makeDocId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`;
+}
+
+export async function createFarmWithSeed(params: {
+  farmName: string;
+  pin: string;
+  arrivalDate: string;
+  initialChicks: number;
+  currentLiveChicks: number;
+  trayPriceKes: number;
+  seedWithNov4Flock: boolean;
+}): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in with Google first.');
+
+  const safeName = clampString(params.farmName, SCHEMA_LIMITS.farmNameMax);
+  if (!safeName) throw new Error('Farm name is required.');
+  if (params.pin.trim().length < 4) throw new Error('Secret PIN must be at least 4 characters.');
+
+  const farmId = await deriveFarmId(safeName, params.pin);
+  const farmRef = doc(db, 'farms', farmId);
+
+  const safeInitial = Math.max(1, Math.min(50000, Math.round(params.initialChicks)));
+  const safeLive = Math.max(0, Math.min(safeInitial, Math.round(params.currentLiveChicks)));
+  const safeTrayPrice = Math.max(0, Math.min(5000, Number(params.trayPriceKes) || 0));
+  const safeArrival = SCHEMA_LIMITS.datePattern.test(params.arrivalDate)
+    ? params.arrivalDate
+    : '2026-11-04';
+
+  try {
+    await setDoc(farmRef, {
+      name: safeName,
+      arrivalDate: safeArrival,
+      initialChicks: safeInitial,
+      currentLiveChicks: safeLive,
+      breed: 'commercial_layers',
+      trayPriceKes: safeTrayPrice,
+      ownerUid: user.uid,
+      memberUids: [user.uid],
+      inviteLocked: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}`);
+  }
+
+  if (params.seedWithNov4Flock) {
+    const batch = writeBatch(db);
+
+    for (const exp of DEFAULT_SEED_EXPENSES) {
+      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
+      batch.set(expRef, {
+        category: exp.category,
+        title: clampString(exp.title, SCHEMA_LIMITS.titleMax),
+        amountKes: exp.amountKes,
+        quantityLabel: clampString(exp.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
+        date: exp.date,
+        notes: clampString(exp.notes, SCHEMA_LIMITS.notesMax),
+        needsCostReview: exp.needsCostReview,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const mort of DEFAULT_SEED_MORTALITY) {
+      const mortRef = doc(db, 'farms', farmId, 'mortalityLogs', makeDocId('mort'));
+      batch.set(mortRef, {
+        date: mort.date,
+        countDied: mort.countDied,
+        reason: clampString(mort.reason, SCHEMA_LIMITS.reasonMax),
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    for (const vax of DEFAULT_SEED_VACCINES) {
+      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${vax.orderIndex}`);
+      batch.set(vaxRef, {
+        orderIndex: vax.orderIndex,
+        name: clampString(vax.name, SCHEMA_LIMITS.titleMax),
+        stageLabel: clampString(vax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
+        scheduledDate: vax.scheduledDate,
+        status: vax.status,
+        costKes: vax.costKes,
+        method: clampString(vax.method, SCHEMA_LIMITS.methodMax),
+        completedDate: vax.completedDate,
+        notes: clampString(vax.notes, SCHEMA_LIMITS.notesMax),
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/seed`);
+    }
+  }
+
+  return farmId;
+}
+
+export async function joinFarmByPin(farmName: string, pin: string): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in with Google first.');
+
+  const safeName = clampString(farmName, SCHEMA_LIMITS.farmNameMax);
+  if (!safeName || !pin.trim()) {
+    throw new Error('Enter both the Farm Name and Secret PIN.');
+  }
+
+  const farmId = await deriveFarmId(safeName, pin);
+  const farmRef = doc(db, 'farms', farmId);
+
+  try {
+    const existingSnap = await getDoc(farmRef);
+    if (existingSnap.exists()) {
+      return farmId;
+    }
+    throw new Error('No farm found with that Farm Name and PIN.');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('no farm found')) {
+      throw err;
+    }
+    // Non-members get permission-denied on getDoc; try atomic join via arrayUnion
+    try {
+      await updateDoc(farmRef, {
+        memberUids: arrayUnion(user.uid),
+        updatedAt: serverTimestamp(),
+      });
+      return farmId;
+    } catch (joinErr) {
+      const joinMsg = joinErr instanceof Error ? joinErr.message.toLowerCase() : '';
+      if (joinMsg.includes('not-found') || joinMsg.includes('no document to update')) {
+        throw new Error('No farm found. Check the Farm Name and Secret PIN with the farm owner.');
+      }
+      if (joinMsg.includes('permission')) {
+        throw new Error(
+          'Could not join: either the Farm Name/PIN is wrong, or the farm owner locked new joins.'
+        );
+      }
+      throw new Error('Could not connect to farm. Please check your internet and try again.');
+    }
+  }
+}
+
+export async function addOrUpdateExpense(
+  farmId: string,
+  payload: {
+    id?: string;
+    category: ExpenseCategory;
+    title: string;
+    amountKes: number;
+    quantityLabel: string;
+    date: string;
+    notes: string;
+    needsCostReview?: boolean;
+  }
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const safeTitle = clampString(payload.title, SCHEMA_LIMITS.titleMax) || 'Farm Cost';
+  const safeQty = clampString(payload.quantityLabel, SCHEMA_LIMITS.quantityLabelMax);
+  const safeNotes = clampString(payload.notes, SCHEMA_LIMITS.notesMax);
+  const safeAmount = Math.max(0, Math.min(10000000, Number(payload.amountKes) || 0));
+  const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
+    ? payload.date
+    : new Date().toISOString().slice(0, 10);
+
+  if (payload.id) {
+    const ref = doc(db, 'farms', farmId, 'expenses', payload.id);
+    try {
+      await updateDoc(ref, {
+        category: payload.category,
+        title: safeTitle,
+        amountKes: safeAmount,
+        quantityLabel: safeQty,
+        date: safeDate,
+        notes: safeNotes,
+        needsCostReview: payload.needsCostReview ?? false,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}/expenses/${payload.id}`);
+    }
+  } else {
+    const newId = makeDocId('exp');
+    const ref = doc(db, 'farms', farmId, 'expenses', newId);
+    try {
+      await setDoc(ref, {
+        category: payload.category,
+        title: safeTitle,
+        amountKes: safeAmount,
+        quantityLabel: safeQty,
+        date: safeDate,
+        notes: safeNotes,
+        needsCostReview: payload.needsCostReview ?? false,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/expenses/${newId}`);
+    }
+  }
+}
+
+export async function deleteExpense(farmId: string, expenseId: string): Promise<void> {
+  const ref = doc(db, 'farms', farmId, 'expenses', expenseId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `farms/${farmId}/expenses/${expenseId}`);
+  }
+}
+
+export async function recordMortality(
+  farm: FarmDoc,
+  payload: { date: string; countDied: number; reason: string }
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const safeCount = Math.max(1, Math.min(farm.currentLiveChicks || 1, Math.round(payload.countDied)));
+  const newLive = Math.max(0, farm.currentLiveChicks - safeCount);
+  const safeReason = clampString(payload.reason, SCHEMA_LIMITS.reasonMax) || 'Unspecified cause';
+  const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
+    ? payload.date
+    : new Date().toISOString().slice(0, 10);
+
+  const logId = makeDocId('mort');
+  const logRef = doc(db, 'farms', farm.id, 'mortalityLogs', logId);
+  const farmRef = doc(db, 'farms', farm.id);
+
+  const batch = writeBatch(db);
+  batch.set(logRef, {
+    date: safeDate,
+    countDied: safeCount,
+    reason: safeReason,
+    createdByUid: user.uid,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(farmRef, {
+    currentLiveChicks: newLive,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `farms/${farm.id}/mortalityLogs/${logId}`);
+  }
+}
+
+export async function deleteMortalityLog(
+  farm: FarmDoc,
+  log: MortalityLogDoc
+): Promise<void> {
+  const logRef = doc(db, 'farms', farm.id, 'mortalityLogs', log.id);
+  const farmRef = doc(db, 'farms', farm.id);
+  const restoredLive = Math.min(farm.initialChicks, farm.currentLiveChicks + log.countDied);
+
+  const batch = writeBatch(db);
+  batch.delete(logRef);
+  batch.update(farmRef, {
+    currentLiveChicks: restoredLive,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `farms/${farm.id}/mortalityLogs/${log.id}`);
+  }
+}
+
+export async function completeVaccineAndLogCost(
+  farmId: string,
+  vaccine: VaccineDoc,
+  completedDate: string,
+  costKes: number,
+  notes: string
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const safeCost = Math.max(0, Math.min(1000000, Number(costKes) || 0));
+  const safeDate = SCHEMA_LIMITS.datePattern.test(completedDate)
+    ? completedDate
+    : new Date().toISOString().slice(0, 10);
+  const safeNotes = clampString(notes, SCHEMA_LIMITS.notesMax);
+
+  const vaxRef = doc(db, 'farms', farmId, 'vaccines', vaccine.id);
+  const batch = writeBatch(db);
+
+  batch.update(vaxRef, {
+    status: 'completed' as VaccineStatus,
+    completedDate: safeDate,
+    costKes: safeCost,
+    notes: safeNotes,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (safeCost > 0) {
+    const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
+    batch.set(expRef, {
+      category: 'vaccine',
+      title: clampString(vaccine.name, SCHEMA_LIMITS.titleMax),
+      amountKes: safeCost,
+      quantityLabel: clampString(vaccine.method, SCHEMA_LIMITS.quantityLabelMax),
+      date: safeDate,
+      notes: safeNotes || 'Logged from vaccine schedule',
+      needsCostReview: false,
+      createdByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/vaccines/${vaccine.id}`);
+  }
+}
+
+export async function addCustomVaccine(
+  farmId: string,
+  payload: {
+    orderIndex: number;
+    name: string;
+    stageLabel: string;
+    scheduledDate: string;
+    method: string;
+    notes: string;
+  }
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const vaxId = makeDocId('vax');
+  const vaxRef = doc(db, 'farms', farmId, 'vaccines', vaxId);
+
+  try {
+    await setDoc(vaxRef, {
+      orderIndex: Math.max(1, Math.min(30, Math.round(payload.orderIndex))),
+      name: clampString(payload.name, SCHEMA_LIMITS.titleMax) || 'Vaccine',
+      stageLabel: clampString(payload.stageLabel, SCHEMA_LIMITS.stageLabelMax) || 'Scheduled',
+      scheduledDate: payload.scheduledDate,
+      status: 'upcoming',
+      costKes: 0,
+      method: clampString(payload.method, SCHEMA_LIMITS.methodMax) || 'Drinking water',
+      completedDate: '',
+      notes: clampString(payload.notes, SCHEMA_LIMITS.notesMax),
+      createdByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/vaccines/${vaxId}`);
+  }
+}
+
+export async function addOrUpdateEggLog(
+  farmId: string,
+  payload: {
+    id?: string;
+    date: string;
+    periodType: EggPeriodType;
+    traysCount: number;
+    looseEggs: number;
+    pricePerTrayKes: number;
+    notes: string;
+  }
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const trays = Math.max(0, Math.min(5000, Math.floor(Number(payload.traysCount) || 0)));
+  const loose = Math.max(0, Math.min(29, Math.floor(Number(payload.looseEggs) || 0)));
+  const price = Math.max(0, Math.min(5000, Number(payload.pricePerTrayKes) || 0));
+  const totalIncomeKes = Math.round((trays + loose / 30) * price);
+  const safeNotes = clampString(payload.notes, SCHEMA_LIMITS.eggNotesMax);
+  const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
+    ? payload.date
+    : new Date().toISOString().slice(0, 10);
+
+  if (payload.id) {
+    const ref = doc(db, 'farms', farmId, 'eggLogs', payload.id);
+    try {
+      await updateDoc(ref, {
+        date: safeDate,
+        periodType: payload.periodType,
+        traysCount: trays,
+        looseEggs: loose,
+        pricePerTrayKes: price,
+        totalIncomeKes,
+        notes: safeNotes,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}/eggLogs/${payload.id}`);
+    }
+  } else {
+    const logId = makeDocId('egg');
+    const ref = doc(db, 'farms', farmId, 'eggLogs', logId);
+    try {
+      await setDoc(ref, {
+        date: safeDate,
+        periodType: payload.periodType,
+        traysCount: trays,
+        looseEggs: loose,
+        pricePerTrayKes: price,
+        totalIncomeKes,
+        notes: safeNotes,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/eggLogs/${logId}`);
+    }
+  }
+}
+
+export async function deleteEggLog(farmId: string, eggLogId: string): Promise<void> {
+  const ref = doc(db, 'farms', farmId, 'eggLogs', eggLogId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `farms/${farmId}/eggLogs/${eggLogId}`);
+  }
+}
+
+export async function updateFarmSettings(
+  farmId: string,
+  updates: Partial<
+    Pick<
+      FarmDoc,
+      'name' | 'arrivalDate' | 'initialChicks' | 'currentLiveChicks' | 'trayPriceKes' | 'inviteLocked'
+    >
+  >
+): Promise<void> {
+  const ref = doc(db, 'farms', farmId);
+  const cleanPayload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.name !== undefined) {
+    cleanPayload.name = clampString(updates.name, SCHEMA_LIMITS.farmNameMax) || 'My Poultry Farm';
+  }
+  if (updates.arrivalDate !== undefined && SCHEMA_LIMITS.datePattern.test(updates.arrivalDate)) {
+    cleanPayload.arrivalDate = updates.arrivalDate;
+  }
+  if (updates.initialChicks !== undefined) {
+    cleanPayload.initialChicks = Math.max(1, Math.min(50000, Math.round(updates.initialChicks)));
+  }
+  if (updates.currentLiveChicks !== undefined) {
+    cleanPayload.currentLiveChicks = Math.max(
+      0,
+      Math.min(50000, Math.round(updates.currentLiveChicks))
+    );
+  }
+  if (updates.trayPriceKes !== undefined) {
+    cleanPayload.trayPriceKes = Math.max(0, Math.min(5000, Number(updates.trayPriceKes) || 0));
+  }
+  if (updates.inviteLocked !== undefined) {
+    cleanPayload.inviteLocked = Boolean(updates.inviteLocked);
+  }
+
+  try {
+    await updateDoc(ref, cleanPayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}`);
+  }
+}
+
+export type { ExpenseDoc };
