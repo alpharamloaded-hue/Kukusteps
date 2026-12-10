@@ -7,7 +7,8 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   const isGitHubPages = process.env.GITHUB_PAGES === 'true';
-  const base = isGitHubPages ? '/kukuStep/' : '/';
+  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] || 'kukusteps';
+  const base = isGitHubPages ? `/${repoName}/` : '/';
 
   return {
     base,
