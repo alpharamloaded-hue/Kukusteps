@@ -39,11 +39,32 @@ export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+export const STORAGE_FARM_KEY = 'kukutrack_active_farm_id';
+
+export function clearActiveFarmStorage(): void {
+  try {
+    localStorage.removeItem(STORAGE_FARM_KEY);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('kukutrack_dec10_')) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
 }
 
 export async function signOutUser() {
+  clearActiveFarmStorage();
   return firebaseSignOut(auth);
 }
 
@@ -71,6 +92,30 @@ export interface FirestoreErrorInfo {
       email?: string | null;
     }[];
   };
+}
+
+export function getUserFriendlyError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const raw = err.message || '';
+  if (raw.startsWith('{') && raw.includes('"operationType"')) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+      const inner = String(parsed.error || '').toLowerCase();
+      if (inner.includes('permission')) {
+        return 'Action blocked by farm permissions. Make sure your account has access to this flock.';
+      }
+      if (inner.includes('quota')) {
+        return 'Daily database quota reached. Please try again later.';
+      }
+      if (inner.includes('offline') || inner.includes('unavailable')) {
+        return 'Cannot reach the farm database right now. Check your internet connection.';
+      }
+    } catch {
+      return fallback;
+    }
+    return fallback;
+  }
+  return raw || fallback;
 }
 
 export function handleFirestoreError(

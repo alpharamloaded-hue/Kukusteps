@@ -13,9 +13,11 @@ import {
 } from './types';
 import {
   auth,
+  clearActiveFarmStorage,
   db,
   handleFirestoreError,
   OperationType,
+  STORAGE_FARM_KEY,
   testConnection,
 } from './lib/firebase';
 import { needsDec10CostSync, syncNov4Dec10Costs } from './lib/farmService';
@@ -44,8 +46,6 @@ import {
 } from './components/ActionSheets';
 import { SettingsModal } from './components/SettingsModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-
-const STORAGE_FARM_KEY = 'kukutrack_active_farm_id';
 
 function KukuTrackShell() {
   const [authReady, setAuthReady] = useState(false);
@@ -99,20 +99,36 @@ function KukuTrackShell() {
 
   useEffect(() => {
     testConnection();
+    let prevUid: string | null = auth.currentUser?.uid ?? null;
     const unsub = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
+      const nextUid = nextUser?.uid ?? null;
+      if (!nextUser || (prevUid && prevUid !== nextUid)) {
+        clearActiveFarmStorage();
+        setActiveFarmId(null);
         setFarm(null);
         setUserFlocks([]);
+        setExpenses([]);
+        setMortalityLogs([]);
+        setVaccines([]);
+        setEggLogs([]);
+        setInspectingExpense(null);
+        setExpenseSheet({ open: false, editing: null, defaultCategory: 'feed' });
+        setMortalityOpen(false);
+        setEggSheet({ open: false, editing: null });
+        setVaccineToComplete(null);
+        setAddVaccineOpen(false);
+        setSettingsOpen(false);
       }
+      prevUid = nextUid;
+      setUser(nextUser);
+      setAuthReady(true);
     });
     return unsub;
   }, []);
 
   // Real-time list of all flocks the signed-in farmer belongs to (bounded to 25)
   useEffect(() => {
-    if (!authReady || !user) return;
+    if (!authReady || !user || !user.emailVerified) return;
     const flocksQ = query(
       collection(db, 'farms'),
       where('memberUids', 'array-contains', user.uid),
@@ -168,7 +184,7 @@ function KukuTrackShell() {
 
   // Real-time Firestore Listeners (gated on authReady + verified user + activeFarmId)
   useEffect(() => {
-    if (!authReady || !user || !activeFarmId) return;
+    if (!authReady || !user || !user.emailVerified || !activeFarmId) return;
     setLoadingFarm(true);
     setExpensesLoaded(false);
     setVaccinesLoaded(false);
@@ -384,7 +400,7 @@ function KukuTrackShell() {
     );
   }
 
-  if (!user || !activeFarmId || (!farm && !loadingFarm)) {
+  if (!user || !user.emailVerified || !activeFarmId || (!farm && !loadingFarm)) {
     return (
       <>
         <OfflineIndicator />

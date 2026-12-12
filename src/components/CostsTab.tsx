@@ -287,57 +287,84 @@ export const CostsTab: React.FC<CostsTabProps> = ({
               };
 
               return (
-                <div key={cat} className="py-3.5 first:pt-1 last:pb-0 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={handleCategoryClick}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-1 rounded-xl hover:bg-[#EEF2EE] transition-colors"
-                    >
-                      <span
-                        className={`h-3.5 w-3.5 rounded-full shrink-0 ${CATEGORY_BAR_CLASS[cat]}`}
-                        aria-hidden="true"
-                      />
-                      {renderCategoryIcon(cat, 'w-7 h-7 shrink-0')}
-                      <div className="min-w-0">
-                        <p className="text-base sm:text-lg font-bold text-[#0A140C] truncate">
-                          {CATEGORY_LABELS[cat]}
-                        </p>
-                        <p className="text-xs sm:text-sm font-medium text-[#2F4133] font-figures">
-                          {totals.counts[cat]} {totals.counts[cat] === 1 ? 'item' : 'items'}
-                        </p>
-                      </div>
-                    </button>
+                <div key={cat} className="py-3.5 first:pt-1 last:pb-0 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={handleCategoryClick}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-1 rounded-xl hover:bg-[#EEF2EE] transition-colors"
+                      >
+                        <span
+                          className={`h-3.5 w-3.5 rounded-full shrink-0 ${CATEGORY_BAR_CLASS[cat]}`}
+                          aria-hidden="true"
+                        />
+                        {renderCategoryIcon(cat, 'w-7 h-7 shrink-0')}
+                        <div className="min-w-0">
+                          <p className="text-base sm:text-lg font-bold text-[#0A140C] whitespace-nowrap">
+                            {CATEGORY_LABELS[cat]}
+                          </p>
+                          <p className="text-xs sm:text-sm font-medium text-[#2F4133] font-figures">
+                            {totals.counts[cat]} {totals.counts[cat] === 1 ? 'item' : 'items'}
+                          </p>
+                        </div>
+                      </button>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <div className="text-right">
+                      {/* Mobile Add/Edit button stays aligned with category name */}
+                      <div className="sm:hidden shrink-0">
+                        {isChicks ? (
+                          <button
+                            type="button"
+                            onClick={handleCategoryClick}
+                            className="min-h-[40px] px-3 rounded-xl border-2 border-[#8FA392] bg-[#EEF2EE] text-[#0A140C] text-sm font-bold hover:bg-[#E3EAE4] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Pencil className="w-4 h-4 shrink-0" />
+                            <span>{chicksExpense ? 'Edit' : 'Set'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAddCost(cat)}
+                            className="min-h-[40px] px-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#0E3D20] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Add</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pl-6 sm:pl-0">
+                      <div className="flex items-baseline justify-between sm:justify-end gap-2 w-full sm:w-auto sm:text-right">
                         <span className="text-xl sm:text-2xl font-extrabold font-figures text-[#0A140C]">
                           {formatKes(amount)}
                         </span>
-                        <span className="ml-2 text-base font-extrabold font-figures text-[#2F4133] inline-block min-w-[3ch] text-right">
+                        <span className="text-base font-extrabold font-figures text-[#2F4133] inline-block min-w-[3ch] text-right">
                           {pct}%
                         </span>
                       </div>
 
-                      {isChicks ? (
-                        <button
-                          type="button"
-                          onClick={handleCategoryClick}
-                          className="min-h-[42px] px-3 rounded-xl border-2 border-[#8FA392] bg-[#EEF2EE] text-[#0A140C] text-sm font-bold hover:bg-[#E3EAE4] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
-                        >
-                          <Pencil className="w-4 h-4 shrink-0" />
-                          <span>{chicksExpense ? 'Edit' : 'Set'}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onOpenAddCost(cat)}
-                          className="min-h-[42px] px-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#0E3D20] transition-colors inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-                        >
-                          <Plus className="w-4 h-4 shrink-0" />
-                          <span>Add</span>
-                        </button>
-                      )}
+                      <div className="hidden sm:block shrink-0">
+                        {isChicks ? (
+                          <button
+                            type="button"
+                            onClick={handleCategoryClick}
+                            className="min-h-[42px] px-3 rounded-xl border-2 border-[#8FA392] bg-[#EEF2EE] text-[#0A140C] text-sm font-bold hover:bg-[#E3EAE4] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Pencil className="w-4 h-4 shrink-0" />
+                            <span>{chicksExpense ? 'Edit' : 'Set'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAddCost(cat)}
+                            className="min-h-[42px] px-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#0E3D20] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Plus className="w-4 h-4 shrink-0" />
+                            <span>Add</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -450,7 +477,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
             </div>
 
             {/* Interactive Chart Legend */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-wrap gap-2">
               {CATEGORY_DISPLAY_ORDER.map((cat) => {
                 const pct =
                   totals.grand > 0 ? Math.round((totals.map[cat] / totals.grand) * 100) : 0;
@@ -460,22 +487,22 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setSelectedChartCat((prev) => (prev === cat ? null : cat))}
-                    className={`min-h-[46px] px-3 py-2 rounded-xl border-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                    className={`min-h-[44px] flex-1 min-w-[138px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
                       active
                         ? 'bg-[#E3EAE4] border-[#14532D]'
-                        : 'bg-[#EEF2EE] border-[#C9D3CA] hover:bg-[#E3EAE4]'
+                        : 'bg-[#F4F7F4] border-[#D0DDD2] hover:bg-[#E9EFE8]'
                     }`}
                   >
-                    <span className="flex items-center gap-2 min-w-0">
+                    <span className="flex items-center gap-2">
                       <span
                         className={`h-3 w-3 rounded-full shrink-0 ${CATEGORY_BAR_CLASS[cat]}`}
                         aria-hidden="true"
                       />
-                      <span className="text-sm font-bold text-[#0A140C] truncate">
+                      <span className="text-sm font-bold text-[#0F1A12] whitespace-nowrap">
                         {CATEGORY_LABELS[cat]}
                       </span>
                     </span>
-                    <span className="text-sm font-extrabold font-figures text-[#0A140C] shrink-0">
+                    <span className="text-sm font-extrabold font-figures text-[#0F1A12] shrink-0">
                       {pct}%
                     </span>
                   </button>
@@ -686,10 +713,10 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                     {renderCategoryIcon(exp.category, 'w-7 h-7')}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-base sm:text-lg font-bold text-[#0A140C] truncate">
+                    <p className="text-base sm:text-lg font-bold text-[#0A140C] leading-snug">
                       {exp.title}
                     </p>
-                    <p className="text-sm sm:text-base font-medium text-[#2F4133] truncate">
+                    <p className="text-sm sm:text-base font-medium text-[#2F4133] leading-snug">
                       {CATEGORY_LABELS[exp.category]} · {formatDateShort(exp.date)}
                       {exp.quantityLabel && exp.category !== 'medicine'
                         ? ` · ${exp.quantityLabel}`

@@ -63,7 +63,7 @@ service cloud.firestore {
         && data.trayPriceKes is number && data.trayPriceKes >= 0 && data.trayPriceKes <= 5000
         && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
         && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 5
-        && data.memberUids[0] is string
+        && data.memberUids[0] is string && data.memberUids[0].size() >= 1 && data.memberUids[0].size() <= 128
         && data.ownerUid in data.memberUids
         && data.inviteLocked is bool
         && data.createdAt is timestamp
@@ -138,8 +138,11 @@ service cloud.firestore {
         && data.periodType is string && data.periodType in ['daily', 'weekly']
         && data.traysCount is int && data.traysCount >= 0 && data.traysCount <= 5000
         && data.looseEggs is int && data.looseEggs >= 0 && data.looseEggs <= 29
+        && (data.traysCount > 0 || data.looseEggs > 0)
         && data.pricePerTrayKes is number && data.pricePerTrayKes >= 0 && data.pricePerTrayKes <= 5000
         && data.totalIncomeKes is number && data.totalIncomeKes >= 0 && data.totalIncomeKes <= 10000000
+        && (data.totalIncomeKes == 0 || data.pricePerTrayKes > 0)
+        && data.totalIncomeKes <= ((data.traysCount + 1) * data.pricePerTrayKes) + 1
         && data.notes is string && data.notes.size() <= 200
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
         && data.createdAt is timestamp
@@ -167,21 +170,36 @@ service cloud.firestore {
           && incoming().memberUids.hasAll(existing().memberUids)
           && incoming().memberUids.size() == existing().memberUids.size() + 1
           && incoming().ownerUid == existing().ownerUid
+          && incoming().breed == existing().breed
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
         )
         ||
-        // Action: Member Update Farm Settings or Flock Count
+        // Action: Owner Update Farm Settings, Flock Totals, or Security Lock
         (
           isFarmMemberDoc(existing())
+          && existing().ownerUid == request.auth.uid
           && incoming().ownerUid == existing().ownerUid
+          && incoming().memberUids == existing().memberUids
+          && incoming().breed == existing().breed
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
             'trayPriceKes', 'inviteLocked', 'updatedAt'
           ])
+        )
+        ||
+        // Action: Member Update Live Bird Count Only (mortality log adjustments)
+        (
+          isFarmMemberDoc(existing())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().memberUids == existing().memberUids
+          && incoming().breed == existing().breed
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['currentLiveChicks', 'updatedAt'])
         )
       );
       allow delete: if isVerified() && isValidId(farmId) && existing().ownerUid == request.auth.uid;
@@ -248,9 +266,10 @@ service cloud.firestore {
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
+          && incoming().status == 'completed'
+          && isValidDateStr(incoming().completedDate)
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'orderIndex', 'name', 'stageLabel', 'scheduledDate', 'status',
-            'costKes', 'method', 'completedDate', 'notes', 'updatedAt'
+            'status', 'costKes', 'completedDate', 'notes', 'updatedAt'
           ]);
         allow delete: if isVerified() && isValidId(farmId) && isValidId(vaccineId) && isParentFarmMember(farmId);
       }

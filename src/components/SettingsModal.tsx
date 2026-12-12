@@ -20,8 +20,12 @@ import {
   VaccineDoc,
 } from '../types';
 import { downloadFarmReportPdf } from '../lib/pdfReport';
-import { createFarmWithSeed, updateFarmSettings } from '../lib/farmService';
-import { signOutUser } from '../lib/firebase';
+import {
+  createFarmWithSeed,
+  updateFarmSettings,
+  validateNewPinStrength,
+} from '../lib/farmService';
+import { auth, getUserFriendlyError, signOutUser } from '../lib/firebase';
 import {
   blockNegativeKeys,
   formatDateShort,
@@ -88,6 +92,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showNewPin, setShowNewPin] = useState(false);
   const [newFlockError, setNewFlockError] = useState('');
 
+  const isOwner = Boolean(auth.currentUser?.uid && auth.currentUser.uid === farm.ownerUid);
+
   const flocksList = userFlocks.some((f) => f.id === farm.id)
     ? userFlocks
     : [farm, ...userFlocks];
@@ -109,6 +115,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleToggleLock = async () => {
+    if (!isOwner) {
+      onToast('Only the farm owner can lock or unlock device joins.');
+      return;
+    }
     setBusy(true);
     try {
       await updateFarmSettings(farm.id, { inviteLocked: !farm.inviteLocked });
@@ -117,6 +127,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ? 'Farm locked — no new devices can join'
           : 'Farm unlocked — partners can join with Farm Name & PIN'
       );
+    } catch (err) {
+      onToast(getUserFriendlyError(err, 'Could not update lock setting.'));
     } finally {
       setBusy(false);
     }
@@ -136,8 +148,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setNewFlockError('Enter how many chicks you bought (at least 1).');
       return;
     }
-    if (newFlockPin.trim().length < 4) {
-      setNewFlockError('Enter a Secret PIN (at least 4 characters) for this flock.');
+    const pinIssue = validateNewPinStrength(newFlockPin);
+    if (pinIssue) {
+      setNewFlockError(pinIssue);
       return;
     }
     const parsedCost = newFlockChickCost.trim()
@@ -161,7 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onSelectFlock(newFarmId, trimmedName);
     } catch (err) {
       setNewFlockError(
-        err instanceof Error ? err.message : 'Could not create new flock. Please try again.'
+        getUserFriendlyError(err, 'Could not create new flock. Please try again.')
       );
     } finally {
       setBusy(false);
@@ -171,6 +184,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    if (!isOwner) {
+      setFormError('Only the flock owner can edit farm settings.');
+      return;
+    }
     const parsedInitial = Math.floor(parseCommaNumber(initialChicks));
     const parsedLive = Math.floor(parseCommaNumber(liveChicks));
     const parsedTray = parseCommaNumber(trayPrice);
@@ -202,6 +219,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         trayPriceKes: parsedTray,
       });
       onToast('Farm details saved');
+    } catch (err) {
+      setFormError(getUserFriendlyError(err, 'Could not save flock details.'));
     } finally {
       setBusy(false);
     }
@@ -388,14 +407,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-[#425446] mb-1">
-                    Secret Sync PIN (for family phones, min 4 characters)
+                    Secret Sync PIN (for family phones, min 6 characters)
                   </label>
                   <div className="relative">
                     <input
                       type={showNewPin ? 'text' : 'password'}
                       value={newFlockPin}
                       onChange={(e) => setNewFlockPin(e.target.value)}
-                      placeholder="e.g. 2621"
+                      placeholder="Enter 6+ digits or letters"
                       className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white pl-3 pr-11 text-base font-bold font-figures text-[#0F1A12] focus:outline-none focus:border-[#14532D]"
                     />
                     <button
@@ -498,31 +517,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <strong>{farm.name}</strong> + your Secret PIN.
             </p>
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleToggleLock}
-              className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border transition-colors flex items-center justify-center gap-2 ${
-                farm.inviteLocked
-                  ? 'bg-[#FFFBEB] border-[#E5C98B] text-[#92400E]'
-                  : 'bg-[#F4F7F4] border-[#D0DDD2] text-[#0F1A12] hover:bg-[#E9EFE8]'
-              }`}
-            >
-              {farm.inviteLocked ? (
-                <>
-                  <Lock className="w-4 h-4" />
-                  <span>Farm Locked (Tap to Allow New Device)</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className="w-4 h-4" />
-                  <span>Lock Farm Now (Block New Devices)</span>
-                </>
-              )}
-            </button>
+            {isOwner ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleToggleLock}
+                className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border transition-colors flex items-center justify-center gap-2 ${
+                  farm.inviteLocked
+                    ? 'bg-[#FFFBEB] border-[#E5C98B] text-[#92400E]'
+                    : 'bg-[#F4F7F4] border-[#D0DDD2] text-[#0F1A12] hover:bg-[#E9EFE8]'
+                }`}
+              >
+                {farm.inviteLocked ? (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    <span>Farm Locked (Tap to Allow New Device)</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Lock Farm Now (Block New Devices)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="rounded-xl bg-[#F4F7F4] border border-[#D0DDD2] px-3.5 py-2.5 text-xs font-semibold text-[#425446] flex items-center gap-2">
+                {farm.inviteLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Unlock className="w-4 h-4 shrink-0" />}
+                <span>
+                  {farm.inviteLocked
+                    ? 'This farm is locked by the owner (no new devices can join).'
+                    : 'Only the farm owner can lock or unlock device joins.'}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Flock Details Form */}
+          {/* Flock Details Form (Owner only) */}
+          {isOwner ? (
           <form onSubmit={handleSaveDetails} className="space-y-3 border-t border-[#E4EBE4] pt-4">
             <h4 className="text-base font-bold text-[#0F1A12]">Edit Current Flock Details</h4>
             <div>
@@ -606,6 +637,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               Save Flock Changes
             </button>
           </form>
+          ) : (
+            <div className="border-t border-[#E4EBE4] pt-4 text-xs font-semibold text-[#425446]">
+              Only the farm owner can change flock name, arrival date, initial count, or tray price.
+            </div>
+          )}
 
           {/* Switch Farm / Sign Out */}
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E4EBE4]">

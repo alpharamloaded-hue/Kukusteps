@@ -29,13 +29,64 @@ import {
 } from './poultryStandards';
 
 function clampString(val: string, max: number): string {
-  return val.trim().slice(0, max);
+  // Strip ASCII control characters before trimming and clamping
+  return val.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max);
+}
+
+function clampFiniteInt(val: number, min: number, max: number, fallback: number): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function clampFiniteNumber(val: number, min: number, max: number, fallback: number): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function requireVerifiedUser() {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in with Google first.');
+  if (!user.emailVerified) {
+    throw new Error('Please verify your Google account email before accessing farm records.');
+  }
+  return user;
+}
+
+const WEAK_PINS = new Set([
+  '123456',
+  '654321',
+  '12345678',
+  '012345',
+  '111222',
+  'password',
+  'kukutrack',
+]);
+
+export function validateNewPinStrength(rawPin: string): string | null {
+  const trimmed = rawPin.trim();
+  if (trimmed.length < 6) {
+    return 'Secret PIN must be at least 6 characters for new flocks.';
+  }
+  if (/^(.)\1+$/.test(trimmed) || WEAK_PINS.has(trimmed.toLowerCase())) {
+    return 'Choose a less predictable Secret PIN (avoid repeated digits or 123456).';
+  }
+  return null;
 }
 
 function makeDocId(prefix: string): string {
-  const rand = Math.random().toString(36).slice(2, 8);
-  return `${prefix}_${Date.now()}_${rand}`;
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${prefix}_${Date.now()}_${hex}`;
 }
+
+let failedJoinAttempts = 0;
+let joinBlockedUntilMs = 0;
 
 export async function createFarmWithSeed(params: {
   farmName: string;
@@ -48,12 +99,12 @@ export async function createFarmWithSeed(params: {
   chicksCostKes?: number;
   existingFarmIds?: string[];
 }): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in with Google first.');
+  const user = requireVerifiedUser();
 
   const safeName = clampString(params.farmName, SCHEMA_LIMITS.farmNameMax);
   if (!safeName) throw new Error('Flock or farm name is required.');
-  if (params.pin.trim().length < 4) throw new Error('Secret PIN must be at least 4 characters.');
+  const pinIssue = validateNewPinStrength(params.pin);
+  if (pinIssue) throw new Error(pinIssue);
 
   const farmId = await deriveFarmId(safeName, params.pin);
   if (params.existingFarmIds && params.existingFarmIds.includes(farmId)) {
@@ -63,9 +114,9 @@ export async function createFarmWithSeed(params: {
   }
   const farmRef = doc(db, 'farms', farmId);
 
-  const safeInitial = Math.max(1, Math.min(50000, Math.round(params.initialChicks)));
-  const safeLive = Math.max(0, Math.min(safeInitial, Math.round(params.currentLiveChicks)));
-  const safeTrayPrice = Math.max(0, Math.min(5000, Number(params.trayPriceKes) || 0));
+  const safeInitial = clampFiniteInt(params.initialChicks, 1, 50000, 300);
+  const safeLive = clampFiniteInt(params.currentLiveChicks, 0, safeInitial, safeInitial);
+  const safeTrayPrice = clampFiniteNumber(params.trayPriceKes, 0, 5000, 0);
   const safeArrival = SCHEMA_LIMITS.datePattern.test(params.arrivalDate)
     ? params.arrivalDate
     : new Date().toISOString().slice(0, 10);
@@ -85,6 +136,12 @@ export async function createFarmWithSeed(params: {
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : '';
+    if (msg.includes('permission')) {
+      throw new Error(
+        'A farm with that exact Name and PIN already exists. Use a unique Farm Name and PIN, or switch to Join Existing Farm.'
+      );
+    }
     handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}`);
   }
 
@@ -191,12 +248,17 @@ export async function createFarmWithSeed(params: {
 }
 
 export async function joinFarmByPin(farmName: string, pin: string): Promise<string> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Please sign in with Google first.');
+  const user = requireVerifiedUser();
+
+  const nowMs = Date.now();
+  if (nowMs < joinBlockedUntilMs) {
+    const secs = Math.max(1, Math.ceil((joinBlockedUntilMs - nowMs) / 1000));
+    throw new Error(`Too many wrong PIN attempts. Wait ${secs} second(s) and try again.`);
+  }
 
   const safeName = clampString(farmName, SCHEMA_LIMITS.farmNameMax);
-  if (!safeName || !pin.trim()) {
-    throw new Error('Enter both the Farm Name and Secret PIN.');
+  if (!safeName || pin.trim().length < 4) {
+    throw new Error('Enter both the Farm Name and Secret PIN (at least 4 characters).');
   }
 
   const farmId = await deriveFarmId(safeName, pin);
@@ -205,12 +267,19 @@ export async function joinFarmByPin(farmName: string, pin: string): Promise<stri
   try {
     const existingSnap = await getDoc(farmRef);
     if (existingSnap.exists()) {
+      failedJoinAttempts = 0;
+      joinBlockedUntilMs = 0;
       return farmId;
     }
     throw new Error('No farm found with that Farm Name and PIN.');
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
     if (msg.includes('no farm found')) {
+      failedJoinAttempts += 1;
+      if (failedJoinAttempts >= 3) {
+        const waitMs = Math.min(30000, 2000 * 2 ** (failedJoinAttempts - 3));
+        joinBlockedUntilMs = Date.now() + waitMs;
+      }
       throw err;
     }
     // Non-members get permission-denied on getDoc; try atomic join via arrayUnion
@@ -219,8 +288,15 @@ export async function joinFarmByPin(farmName: string, pin: string): Promise<stri
         memberUids: arrayUnion(user.uid),
         updatedAt: serverTimestamp(),
       });
+      failedJoinAttempts = 0;
+      joinBlockedUntilMs = 0;
       return farmId;
     } catch (joinErr) {
+      failedJoinAttempts += 1;
+      if (failedJoinAttempts >= 3) {
+        const waitMs = Math.min(30000, 2000 * 2 ** (failedJoinAttempts - 3));
+        joinBlockedUntilMs = Date.now() + waitMs;
+      }
       const joinMsg = joinErr instanceof Error ? joinErr.message.toLowerCase() : '';
       if (joinMsg.includes('not-found') || joinMsg.includes('no document to update')) {
         throw new Error('No farm found. Check the Farm Name and Secret PIN with the farm owner.');
@@ -248,13 +324,12 @@ export async function addOrUpdateExpense(
     needsCostReview?: boolean;
   }
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
+  const user = requireVerifiedUser();
 
   const safeTitle = clampString(payload.title, SCHEMA_LIMITS.titleMax) || 'Farm Cost';
   const safeQty = clampString(payload.quantityLabel, SCHEMA_LIMITS.quantityLabelMax);
   const safeNotes = clampString(payload.notes, SCHEMA_LIMITS.notesMax);
-  const safeAmount = Math.max(0, Math.min(10000000, Number(payload.amountKes) || 0));
+  const safeAmount = clampFiniteNumber(payload.amountKes, 0, 10000000, 0);
   const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
     ? payload.date
     : new Date().toISOString().slice(0, 10);
@@ -298,6 +373,7 @@ export async function addOrUpdateExpense(
 }
 
 export async function deleteExpense(farmId: string, expenseId: string): Promise<void> {
+  requireVerifiedUser();
   const ref = doc(db, 'farms', farmId, 'expenses', expenseId);
   try {
     await deleteDoc(ref);
@@ -310,10 +386,15 @@ export async function recordMortality(
   farm: FarmDoc,
   payload: { date: string; countDied: number; reason: string }
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
+  const user = requireVerifiedUser();
+  if (farm.currentLiveChicks <= 0) {
+    throw new Error('No live birds remaining to record a loss.');
+  }
+  if (!Number.isFinite(payload.countDied) || payload.countDied < 1) {
+    throw new Error('Enter a valid number of chicks.');
+  }
 
-  const safeCount = Math.max(1, Math.min(farm.currentLiveChicks || 1, Math.round(payload.countDied)));
+  const safeCount = clampFiniteInt(payload.countDied, 1, farm.currentLiveChicks, 1);
   const newLive = Math.max(0, farm.currentLiveChicks - safeCount);
   const safeReason = clampString(payload.reason, SCHEMA_LIMITS.reasonMax) || 'Unspecified cause';
   const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
@@ -348,9 +429,11 @@ export async function deleteMortalityLog(
   farm: FarmDoc,
   log: MortalityLogDoc
 ): Promise<void> {
+  requireVerifiedUser();
+  const safeDied = clampFiniteInt(log.countDied, 0, farm.initialChicks, 0);
   const logRef = doc(db, 'farms', farm.id, 'mortalityLogs', log.id);
   const farmRef = doc(db, 'farms', farm.id);
-  const restoredLive = Math.min(farm.initialChicks, farm.currentLiveChicks + log.countDied);
+  const restoredLive = Math.min(farm.initialChicks, farm.currentLiveChicks + safeDied);
 
   const batch = writeBatch(db);
   batch.delete(logRef);
@@ -373,10 +456,9 @@ export async function completeVaccineAndLogCost(
   costKes: number,
   notes: string
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
+  const user = requireVerifiedUser();
 
-  const safeCost = Math.max(0, Math.min(1000000, Number(costKes) || 0));
+  const safeCost = clampFiniteNumber(costKes, 0, 1000000, 0);
   const safeDate = SCHEMA_LIMITS.datePattern.test(completedDate)
     ? completedDate
     : new Date().toISOString().slice(0, 10);
@@ -427,18 +509,20 @@ export async function addCustomVaccine(
     notes: string;
   }
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
+  const user = requireVerifiedUser();
 
   const vaxId = makeDocId('vax');
   const vaxRef = doc(db, 'farms', farmId, 'vaccines', vaxId);
+  const safeScheduledDate = SCHEMA_LIMITS.datePattern.test(payload.scheduledDate)
+    ? payload.scheduledDate
+    : new Date().toISOString().slice(0, 10);
 
   try {
     await setDoc(vaxRef, {
-      orderIndex: Math.max(1, Math.min(30, Math.round(payload.orderIndex))),
+      orderIndex: clampFiniteInt(payload.orderIndex, 1, 30, 1),
       name: clampString(payload.name, SCHEMA_LIMITS.titleMax) || 'Vaccine',
       stageLabel: clampString(payload.stageLabel, SCHEMA_LIMITS.stageLabelMax) || 'Scheduled',
-      scheduledDate: payload.scheduledDate,
+      scheduledDate: safeScheduledDate,
       status: 'upcoming',
       costKes: 0,
       method: clampString(payload.method, SCHEMA_LIMITS.methodMax) || 'Drinking water',
@@ -465,12 +549,14 @@ export async function addOrUpdateEggLog(
     notes: string;
   }
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
+  const user = requireVerifiedUser();
 
-  const trays = Math.max(0, Math.min(5000, Math.floor(Number(payload.traysCount) || 0)));
-  const loose = Math.max(0, Math.min(29, Math.floor(Number(payload.looseEggs) || 0)));
-  const price = Math.max(0, Math.min(5000, Number(payload.pricePerTrayKes) || 0));
+  const trays = clampFiniteInt(payload.traysCount, 0, 5000, 0);
+  const loose = clampFiniteInt(payload.looseEggs, 0, 29, 0);
+  if (trays === 0 && loose === 0) {
+    throw new Error('Enter at least 1 tray or loose eggs.');
+  }
+  const price = clampFiniteNumber(payload.pricePerTrayKes, 0, 5000, 0);
   const totalIncomeKes = Math.round((trays + loose / 30) * price);
   const safeNotes = clampString(payload.notes, SCHEMA_LIMITS.eggNotesMax);
   const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
@@ -516,6 +602,7 @@ export async function addOrUpdateEggLog(
 }
 
 export async function deleteEggLog(farmId: string, eggLogId: string): Promise<void> {
+  requireVerifiedUser();
   const ref = doc(db, 'farms', farmId, 'eggLogs', eggLogId);
   try {
     await deleteDoc(ref);
@@ -533,6 +620,7 @@ export async function updateFarmSettings(
     >
   >
 ): Promise<void> {
+  requireVerifiedUser();
   const ref = doc(db, 'farms', farmId);
   const cleanPayload: Record<string, unknown> = {
     updatedAt: serverTimestamp(),
@@ -545,16 +633,15 @@ export async function updateFarmSettings(
     cleanPayload.arrivalDate = updates.arrivalDate;
   }
   if (updates.initialChicks !== undefined) {
-    cleanPayload.initialChicks = Math.max(1, Math.min(50000, Math.round(updates.initialChicks)));
+    cleanPayload.initialChicks = clampFiniteInt(updates.initialChicks, 1, 50000, 1);
   }
   if (updates.currentLiveChicks !== undefined) {
-    cleanPayload.currentLiveChicks = Math.max(
-      0,
-      Math.min(50000, Math.round(updates.currentLiveChicks))
-    );
+    const maxLive =
+      typeof cleanPayload.initialChicks === 'number' ? cleanPayload.initialChicks : 50000;
+    cleanPayload.currentLiveChicks = clampFiniteInt(updates.currentLiveChicks, 0, maxLive, 0);
   }
   if (updates.trayPriceKes !== undefined) {
-    cleanPayload.trayPriceKes = Math.max(0, Math.min(5000, Number(updates.trayPriceKes) || 0));
+    cleanPayload.trayPriceKes = clampFiniteNumber(updates.trayPriceKes, 0, 5000, 0);
   }
   if (updates.inviteLocked !== undefined) {
     cleanPayload.inviteLocked = Boolean(updates.inviteLocked);

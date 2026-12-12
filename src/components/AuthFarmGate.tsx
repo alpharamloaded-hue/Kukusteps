@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import { Eye, EyeOff, Lock, ShieldCheck, Users } from 'lucide-react';
-import { signInWithGoogle, signOutUser } from '../lib/firebase';
-import { createFarmWithSeed, joinFarmByPin } from '../lib/farmService';
+import { getUserFriendlyError, signInWithGoogle, signOutUser } from '../lib/firebase';
+import { createFarmWithSeed, joinFarmByPin, validateNewPinStrength } from '../lib/farmService';
 import { HenLogoIcon } from './ChickenIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -26,7 +26,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
   onFarmConnected,
 }) => {
   const [mode, setMode] = useState<'create' | 'join'>('create');
-  const [farmName, setFarmName] = useState('KukuTrack Farm');
+  const [farmName, setFarmName] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [seedNov4, setSeedNov4] = useState(true);
@@ -56,12 +56,22 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (user && !user.emailVerified) {
+      setErrorMsg('Please verify your Google account email before opening or creating a farm.');
+      return;
+    }
     if (!farmName.trim()) {
       setErrorMsg('Please enter your Farm Name.');
       return;
     }
-    if (pin.trim().length < 4) {
-      setErrorMsg('Please enter a Secret Farm PIN (at least 4 digits/letters).');
+    if (mode === 'create') {
+      const pinIssue = validateNewPinStrength(pin);
+      if (pinIssue) {
+        setErrorMsg(pinIssue);
+        return;
+      }
+    } else if (pin.trim().length < 4) {
+      setErrorMsg('Please enter your Secret Farm PIN (at least 4 characters).');
       return;
     }
 
@@ -92,7 +102,9 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
         onFarmConnected(farmId);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setErrorMsg(
+        getUserFriendlyError(err, 'Could not connect to your farm. Please try again.')
+      );
     } finally {
       setBusy(false);
     }
@@ -233,7 +245,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
                     type="text"
                     value={farmName}
                     onChange={(e) => setFarmName(e.target.value)}
-                    placeholder="e.g. KukuTrack Farm"
+                    placeholder="e.g. Green Valley Layers"
                     maxLength={80}
                     className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white px-4 py-2.5 text-base font-medium text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
                   />
@@ -241,14 +253,22 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
 
                 <div>
                   <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
-                    Secret Farm PIN (share only with trusted farm partners)
+                    Secret Farm PIN (
+                    {mode === 'create'
+                      ? 'min 6 characters, share only with trusted partners'
+                      : 'entered when farm was created'}
+                    )
                   </label>
                   <div className="relative">
                     <input
                       type={showPin ? 'text' : 'password'}
                       value={pin}
                       onChange={(e) => setPin(e.target.value)}
-                      placeholder="Choose a secret PIN (e.g. 482910)"
+                      placeholder={
+                        mode === 'create'
+                          ? 'Enter 6+ digits or letters'
+                          : 'Enter your farm PIN'
+                      }
                       inputMode="text"
                       className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white pl-4 pr-12 py-2.5 text-base font-bold font-figures text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
                     />

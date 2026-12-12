@@ -191,40 +191,41 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         )
       )}
 
-      {/* Prominent Bird Age Spotlight (First thing farmer sees on Home) */}
+      {/* Compact, Informative Bird Age Strip */}
       <button
         type="button"
         onClick={onGoToFeed}
-        className="w-full text-left rounded-3xl border border-[#D0DDD2] bg-white p-4 sm:p-5 hover:bg-[#FAFBF9] transition-colors flex items-center justify-between gap-4"
+        className="w-full text-left rounded-2xl border border-[#D0DDD2] bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-[#FAFBF9] transition-colors flex items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-          <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl bg-[#FEF3C7] border border-[#E5C98B] flex items-center justify-center shrink-0">
-            <ChickIcon className="w-10 h-10 sm:w-11 sm:h-11" />
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-[#FEF3C7] border border-[#E5C98B] flex items-center justify-center shrink-0">
+            <ChickIcon className="w-7 h-7" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm sm:text-base font-bold text-[#92400E] truncate">
-              Bird Age Today · {farm.name}
-            </p>
-            <p className="text-2xl sm:text-4xl font-extrabold font-figures text-[#0F1A12] leading-tight mt-0.5">
-              {calc.completedWeeks} {calc.completedWeeks === 1 ? 'week' : 'weeks'}, {calc.remainderDays}{' '}
-              {calc.remainderDays === 1 ? 'day' : 'days'} old
-            </p>
-            <p className="text-sm sm:text-base font-semibold text-[#14532D] mt-1">
-              Week {calc.currentWeekNumber} · Day {calc.ageDays} · {calc.stageName} · Arrived{' '}
-              {formatDateShort(farm.arrivalDate)}
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-base sm:text-lg font-extrabold font-figures text-[#0F1A12] leading-tight">
+                {calc.completedWeeks} {calc.completedWeeks === 1 ? 'wk' : 'wks'}, {calc.remainderDays}{' '}
+                {calc.remainderDays === 1 ? 'day' : 'days'} old
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-[#92400E] font-figures">
+                · Week {calc.currentWeekNumber} (Day {calc.ageDays}) · {farm.name}
+              </span>
+            </div>
+            <p className="text-xs sm:text-sm font-semibold text-[#14532D] leading-snug mt-0.5">
+              {calc.stageName} · {calc.feedType} · Arrived {formatDateShort(farm.arrivalDate)}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:inline text-sm font-bold text-[#14532D] whitespace-nowrap">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="hidden sm:inline text-xs font-bold text-[#14532D] whitespace-nowrap">
             Feed Guide
           </span>
           <span
-            className="h-11 w-11 rounded-full bg-[#14532D] text-white flex items-center justify-center shrink-0"
+            className="h-8 w-8 rounded-full bg-[#14532D] text-white flex items-center justify-center shrink-0"
             aria-hidden="true"
           >
-            <ChevronRight className="w-6 h-6" />
+            <ChevronRight className="w-4 h-4" />
           </span>
         </div>
       </button>

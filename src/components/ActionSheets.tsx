@@ -9,6 +9,7 @@ import {
   SCHEMA_LIMITS,
   VaccineDoc,
 } from '../types';
+import { getUserFriendlyError } from '../lib/firebase';
 import {
   addCustomVaccine,
   addOrUpdateEggLog,
@@ -67,7 +68,7 @@ export const ExpenseDetailSheet: React.FC<ExpenseDetailSheetProps> = ({
       onDeleted('Cost removed');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete cost.');
+      setError(getUserFriendlyError(err, 'Could not delete cost.'));
     } finally {
       setBusy(false);
     }
@@ -411,7 +412,7 @@ export const ExpenseSheet: React.FC<ExpenseSheetProps> = ({
       onSaved(editing ? 'Cost updated' : `Saved KES ${Math.round(numAmount).toLocaleString('en-KE')}`);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save cost.');
+      setError(getUserFriendlyError(err, 'Could not save cost.'));
     } finally {
       setBusy(false);
     }
@@ -425,7 +426,7 @@ export const ExpenseSheet: React.FC<ExpenseSheetProps> = ({
       onSaved('Cost removed');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete cost.');
+      setError(getUserFriendlyError(err, 'Could not delete cost.'));
     } finally {
       setBusy(false);
     }
@@ -889,7 +890,7 @@ export const MortalitySheet: React.FC<MortalitySheetProps> = ({ farm, onClose, o
       onSaved(`Updated live flock to ${farm.currentLiveChicks - num} birds`);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save loss.');
+      setError(getUserFriendlyError(err, 'Could not save loss.'));
     } finally {
       setBusy(false);
     }
@@ -1040,7 +1041,7 @@ export const EggSheet: React.FC<EggSheetProps> = ({ farm, editing, onClose, onSa
       onSaved(editing ? 'Egg record updated' : `Saved ${t} tray(s) of eggs`);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save eggs.');
+      setError(getUserFriendlyError(err, 'Could not save eggs.'));
     } finally {
       setBusy(false);
     }
@@ -1054,7 +1055,7 @@ export const EggSheet: React.FC<EggSheetProps> = ({ farm, editing, onClose, onSa
       onSaved('Egg record deleted');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete.');
+      setError(getUserFriendlyError(err, 'Could not delete.'));
     } finally {
       setBusy(false);
     }
@@ -1290,7 +1291,7 @@ export const CompleteVaccineSheet: React.FC<CompleteVaccineSheetProps> = ({
       onSaved(`${vaccine.name} marked done!`);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update vaccine.');
+      setError(getUserFriendlyError(err, 'Could not update vaccine.'));
     } finally {
       setBusy(false);
     }
@@ -1427,7 +1428,7 @@ export const AddVaccineSheet: React.FC<AddVaccineSheetProps> = ({
       onSaved('Added to vaccine calendar');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add vaccine.');
+      setError(getUserFriendlyError(err, 'Could not add vaccine.'));
     } finally {
       setBusy(false);
     }
