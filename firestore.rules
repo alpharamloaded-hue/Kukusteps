@@ -79,7 +79,7 @@ service cloud.firestore {
           'category', 'title', 'amountKes', 'quantityLabel', 'date',
           'notes', 'needsCostReview', 'createdByUid', 'createdAt', 'updatedAt'
         ])
-        && data.category is string && data.category in ['feed', 'vaccine', 'medicine', 'extra']
+        && data.category is string && data.category in ['chicks', 'feed', 'vaccine', 'medicine', 'extra']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.amountKes is number && data.amountKes >= 0 && data.amountKes <= 10000000
         && data.quantityLabel is string && data.quantityLabel.size() <= 60

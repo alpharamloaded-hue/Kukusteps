@@ -1,0 +1,719 @@
+import React, { useMemo, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ExpenseCategory, ExpenseDoc, FarmDoc, MortalityLogDoc } from '../types';
+import { CATEGORY_LABELS, formatDateShort, formatKes } from '../lib/poultryStandards';
+import {
+  ChicksCategoryIcon,
+  ExtraCategoryIcon,
+  FeedSackIcon,
+  MedicineCategoryIcon,
+  VaccineCategoryIcon,
+} from './ChickenIcons';
+import { deleteMortalityLog } from '../lib/farmService';
+
+const renderCategoryIcon = (cat: ExpenseCategory, sizeClass = 'w-6 h-6') => {
+  switch (cat) {
+    case 'chicks':
+      return <ChicksCategoryIcon className={sizeClass} />;
+    case 'feed':
+      return <FeedSackIcon className={sizeClass} />;
+    case 'vaccine':
+      return <VaccineCategoryIcon className={sizeClass} />;
+    case 'medicine':
+      return <MedicineCategoryIcon className={sizeClass} />;
+    case 'extra':
+      return <ExtraCategoryIcon className={sizeClass} />;
+  }
+};
+
+const CATEGORY_HEX: Record<ExpenseCategory, string> = {
+  feed: '#D97706',
+  vaccine: '#16A34A',
+  medicine: '#DC2626',
+  extra: '#0D9488',
+  chicks: '#2563EB',
+};
+
+const CATEGORY_BAR_CLASS: Record<ExpenseCategory, string> = {
+  feed: 'bg-[#D97706]',
+  vaccine: 'bg-[#16A34A]',
+  medicine: 'bg-[#DC2626]',
+  extra: 'bg-[#0D9488]',
+  chicks: 'bg-[#2563EB]',
+};
+
+const CATEGORY_ICON_BG: Record<ExpenseCategory, string> = {
+  chicks: 'bg-[#FEF08A] border-[#CA8A04]',
+  feed: 'bg-[#FEF3C7] border-[#D97706]',
+  vaccine: 'bg-[#DCFCE7] border-[#16A34A]',
+  medicine: 'bg-[#FFE4E6] border-[#E11D48]',
+  extra: 'bg-[#CCFBF1] border-[#0D9488]',
+};
+
+const CATEGORY_DISPLAY_ORDER: ExpenseCategory[] = ['feed', 'vaccine', 'medicine', 'extra', 'chicks'];
+
+interface CostsTabProps {
+  farm: FarmDoc;
+  expenses: ExpenseDoc[];
+  mortalityLogs: MortalityLogDoc[];
+  onOpenAddCost: (category?: ExpenseCategory) => void;
+  onOpenEditCost: (expense: ExpenseDoc) => void;
+  onInspectCost: (expense: ExpenseDoc) => void;
+  onToast: (msg: string) => void;
+}
+
+export const CostsTab: React.FC<CostsTabProps> = ({
+  farm,
+  expenses,
+  mortalityLogs,
+  onOpenAddCost,
+  onOpenEditCost,
+  onInspectCost,
+  onToast,
+}) => {
+  const [filter, setFilter] = useState<'all' | ExpenseCategory | 'losses'>('all');
+  const [selectedChartCat, setSelectedChartCat] = useState<ExpenseCategory | null>(null);
+  const [confirmEditChicks, setConfirmEditChicks] = useState(false);
+  const [confirmingLossId, setConfirmingLossId] = useState<string | null>(null);
+  const [deletingLossId, setDeletingLossId] = useState<string | null>(null);
+
+  const chicksExpense = useMemo(
+    () => expenses.find((e) => e.category === 'chicks') || null,
+    [expenses]
+  );
+
+  const totals = useMemo(() => {
+    const map: Record<ExpenseCategory, number> = {
+      feed: 0,
+      vaccine: 0,
+      medicine: 0,
+      extra: 0,
+      chicks: 0,
+    };
+    const counts: Record<ExpenseCategory, number> = {
+      feed: 0,
+      vaccine: 0,
+      medicine: 0,
+      extra: 0,
+      chicks: 0,
+    };
+    for (const exp of expenses) {
+      map[exp.category] += exp.amountKes;
+      counts[exp.category] += 1;
+    }
+    const grand = map.feed + map.vaccine + map.medicine + map.extra + map.chicks;
+    const ongoing = map.feed + map.vaccine + map.medicine + map.extra;
+    return { map, counts, grand, ongoing };
+  }, [expenses]);
+
+  const costPerBird =
+    farm.currentLiveChicks > 0 ? totals.grand / farm.currentLiveChicks : 0;
+  const ongoingPerBird =
+    farm.currentLiveChicks > 0 ? totals.ongoing / farm.currentLiveChicks : 0;
+  const totalDied = Math.max(0, farm.initialChicks - farm.currentLiveChicks);
+
+  // Donut Chart SVG geometry
+  const donutSegments = useMemo(() => {
+    const radius = 66;
+    const circumference = 2 * Math.PI * radius;
+    let accumulatedPct = 0;
+
+    return CATEGORY_DISPLAY_ORDER.map((cat) => {
+      const val = totals.map[cat];
+      const pct = totals.grand > 0 ? (val / totals.grand) * 100 : 0;
+      const dashLength = (pct / 100) * circumference;
+      const dashOffset = -((accumulatedPct / 100) * circumference);
+      accumulatedPct += pct;
+      return {
+        cat,
+        val,
+        pct,
+        roundedPct: Math.round(pct),
+        dashLength,
+        dashOffset,
+        circumference,
+        radius,
+      };
+    });
+  }, [totals]);
+
+  // Monthly Spending Summary
+  const monthlySpend = useMemo(() => {
+    const bucket = new Map<string, { key: string; label: string; total: number; count: number }>();
+    for (const exp of expenses) {
+      const ym = /^\d{4}-\d{2}/.test(exp.date) ? exp.date.slice(0, 7) : 'other';
+      let label = 'Other';
+      if (ym !== 'other') {
+        const [y, m] = ym.split('-').map(Number);
+        label = new Date(y, (m || 1) - 1, 1).toLocaleDateString('en-KE', {
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+      const existing = bucket.get(ym) || { key: ym, label, total: 0, count: 0 };
+      existing.total += exp.amountKes;
+      existing.count += 1;
+      bucket.set(ym, existing);
+    }
+    const items = Array.from(bucket.values()).sort((a, b) => a.key.localeCompare(b.key));
+    const maxVal = items.reduce((m, i) => Math.max(m, i.total), 0);
+    return { items, maxVal };
+  }, [expenses]);
+
+  const sortedExpenses = useMemo(
+    () => [...expenses].sort((a, b) => b.date.localeCompare(a.date)),
+    [expenses]
+  );
+
+  const sortedMortality = useMemo(
+    () => [...mortalityLogs].sort((a, b) => b.date.localeCompare(a.date)),
+    [mortalityLogs]
+  );
+
+  const visibleExpenses = useMemo(() => {
+    if (filter === 'losses') return [];
+    if (filter === 'all') return sortedExpenses;
+    return sortedExpenses.filter((e) => e.category === filter);
+  }, [filter, sortedExpenses]);
+
+  const handleDeleteMortality = async (log: MortalityLogDoc) => {
+    setDeletingLossId(log.id);
+    try {
+      await deleteMortalityLog(farm, log);
+      setConfirmingLossId(null);
+      onToast(`Restored ${log.countDied} bird(s) to live count`);
+    } finally {
+      setDeletingLossId(null);
+    }
+  };
+
+  const activeDonutInfo = selectedChartCat
+    ? {
+        label: CATEGORY_LABELS[selectedChartCat],
+        amount: totals.map[selectedChartCat],
+        pct:
+          totals.grand > 0
+            ? Math.round((totals.map[selectedChartCat] / totals.grand) * 100)
+            : 0,
+      }
+    : {
+        label: 'Total spent',
+        amount: totals.grand,
+        pct: 100,
+      };
+
+  return (
+    <div className="space-y-5">
+      {/* Page Title & Quick Add CTA */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold font-display text-[#0A140C]">
+            Farm Costs &amp; Charts
+          </h1>
+          <p className="text-sm sm:text-base font-medium text-[#2F4133]">
+            Full cost breakdown by color, percentages, monthly trend, and records
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenAddCost('feed')}
+          className="min-h-[50px] px-5 py-2.5 rounded-2xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] transition-colors inline-flex items-center justify-center gap-2 shrink-0 shadow-xs whitespace-nowrap"
+        >
+          <Plus className="w-5 h-5 shrink-0" />
+          <span>Add Farm Cost</span>
+        </button>
+      </div>
+
+      {/* Main 2-Column Analytics Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left: Color Bar + Category Breakdown with Percentages */}
+        <section className="lg:col-span-7 bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-5 shadow-xs">
+          <div>
+            <p className="text-base font-bold text-[#2F4133]">Total money spent</p>
+            <p className="text-[42px] sm:text-5xl font-extrabold font-figures text-[#0A140C] leading-none tracking-tight mt-1.5">
+              {formatKes(totals.grand)}
+            </p>
+            <p className="text-base font-semibold text-[#2F4133] mt-2 font-figures">
+              About {formatKes(costPerBird)} per live bird · {expenses.length}{' '}
+              {expenses.length === 1 ? 'record' : 'records'}
+            </p>
+          </div>
+
+          {/* Color-Coded Stacked Proportion Bar */}
+          <div className="space-y-1.5">
+            <div
+              className="h-4 w-full rounded-full bg-[#E3EAE4] border border-[#B7C4B8] overflow-hidden flex gap-0.5"
+              aria-hidden="true"
+            >
+              {totals.grand > 0 ? (
+                CATEGORY_DISPLAY_ORDER.map((cat) => {
+                  const pct = (totals.map[cat] / totals.grand) * 100;
+                  if (pct <= 0) return null;
+                  return (
+                    <div
+                      key={cat}
+                      className={`h-full ${CATEGORY_BAR_CLASS[cat]}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  );
+                })
+              ) : (
+                <div className="h-full w-full bg-[#DCE4DD]" />
+              )}
+            </div>
+            <p className="text-xs font-semibold text-[#2F4133]">
+              Color share of total farm spending
+            </p>
+          </div>
+
+          {/* Detailed Category Breakdown Rows (Chicks at the bottom & non-addable) */}
+          <div className="divide-y divide-[#C9D3CA]">
+            {CATEGORY_DISPLAY_ORDER.map((cat) => {
+              const amount = totals.map[cat];
+              const pct = totals.grand > 0 ? Math.round((amount / totals.grand) * 100) : 0;
+              const isChicks = cat === 'chicks';
+
+              const handleCategoryClick = () => {
+                if (isChicks) {
+                  if (chicksExpense) {
+                    setConfirmEditChicks(true);
+                  } else {
+                    onOpenAddCost('chicks');
+                  }
+                } else {
+                  onOpenAddCost(cat);
+                }
+              };
+
+              return (
+                <div key={cat} className="py-3.5 first:pt-1 last:pb-0 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCategoryClick}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left py-1 rounded-xl hover:bg-[#EEF2EE] transition-colors"
+                    >
+                      <span
+                        className={`h-3.5 w-3.5 rounded-full shrink-0 ${CATEGORY_BAR_CLASS[cat]}`}
+                        aria-hidden="true"
+                      />
+                      {renderCategoryIcon(cat, 'w-7 h-7 shrink-0')}
+                      <div className="min-w-0">
+                        <p className="text-base sm:text-lg font-bold text-[#0A140C] truncate">
+                          {CATEGORY_LABELS[cat]}
+                        </p>
+                        <p className="text-xs sm:text-sm font-medium text-[#2F4133] font-figures">
+                          {totals.counts[cat]} {totals.counts[cat] === 1 ? 'item' : 'items'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="text-right">
+                        <span className="text-xl sm:text-2xl font-extrabold font-figures text-[#0A140C]">
+                          {formatKes(amount)}
+                        </span>
+                        <span className="ml-2 text-base font-extrabold font-figures text-[#2F4133] inline-block min-w-[3ch] text-right">
+                          {pct}%
+                        </span>
+                      </div>
+
+                      {isChicks ? (
+                        <button
+                          type="button"
+                          onClick={handleCategoryClick}
+                          className="min-h-[42px] px-3 rounded-xl border-2 border-[#8FA392] bg-[#EEF2EE] text-[#0A140C] text-sm font-bold hover:bg-[#E3EAE4] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                        >
+                          <Pencil className="w-4 h-4 shrink-0" />
+                          <span>{chicksExpense ? 'Edit' : 'Set'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAddCost(cat)}
+                          className="min-h-[42px] px-3 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#0E3D20] transition-colors inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                        >
+                          <Plus className="w-4 h-4 shrink-0" />
+                          <span>Add</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Individual Category Progress Bar */}
+                  <div className="h-2 w-full rounded-full bg-[#EEF2EE] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${CATEGORY_BAR_CLASS[cat]}`}
+                      style={{ width: `${Math.max(pct > 0 ? 2 : 0, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {confirmEditChicks && chicksExpense && (
+            <div className="rounded-2xl border-2 border-[#D97706] bg-[#FEF3C7] p-4 space-y-3">
+              <p className="text-sm sm:text-base font-extrabold text-[#0A140C]">
+                Are you sure you want to edit this field? Chicks are already bought (
+                {chicksExpense.title} · {formatKes(chicksExpense.amountKes)}).
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmEditChicks(false)}
+                  className="min-h-[46px] rounded-xl border-2 border-[#B7C4B8] bg-white text-[#0A140C] font-bold text-sm hover:bg-[#E3EAE4]"
+                >
+                  No, Keep
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmEditChicks(false);
+                    onOpenEditCost(chicksExpense);
+                  }}
+                  className="min-h-[46px] rounded-xl bg-[#B45309] text-white font-bold text-sm hover:bg-[#92400E]"
+                >
+                  Yes, Edit
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Right: Cost Share Donut Chart + Ongoing vs Flock Split */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Interactive Ring / Donut Chart */}
+          <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold font-display text-[#0A140C]">
+                Spending Share Chart
+              </h2>
+              {selectedChartCat && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedChartCat(null)}
+                  className="min-h-[36px] px-3 rounded-lg bg-[#E3EAE4] text-xs font-bold text-[#14532D] hover:bg-[#D3DDD4]"
+                >
+                  Show All
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col items-center py-2">
+              <div className="relative w-48 h-48 flex items-center justify-center">
+                <svg viewBox="0 0 160 160" className="w-full h-full -rotate-90" aria-hidden="true">
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r="66"
+                    fill="none"
+                    stroke="#E3EAE4"
+                    strokeWidth="22"
+                  />
+                  {totals.grand > 0 &&
+                    donutSegments.map((seg) => {
+                      if (seg.val <= 0) return null;
+                      const dimmed = selectedChartCat !== null && selectedChartCat !== seg.cat;
+                      return (
+                        <circle
+                          key={seg.cat}
+                          cx="80"
+                          cy="80"
+                          r={seg.radius}
+                          fill="none"
+                          stroke={CATEGORY_HEX[seg.cat]}
+                          strokeWidth={selectedChartCat === seg.cat ? '26' : '22'}
+                          strokeDasharray={`${seg.dashLength} ${seg.circumference}`}
+                          strokeDashoffset={seg.dashOffset}
+                          opacity={dimmed ? 0.28 : 1}
+                          className="cursor-pointer transition-opacity"
+                          onClick={() =>
+                            setSelectedChartCat((prev) => (prev === seg.cat ? null : seg.cat))
+                          }
+                        />
+                      );
+                    })}
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6 pointer-events-none">
+                  <span className="text-xs font-bold text-[#2F4133]">{activeDonutInfo.label}</span>
+                  <span className="text-xl font-extrabold font-figures text-[#0A140C] leading-tight mt-0.5">
+                    {formatKes(activeDonutInfo.amount)}
+                  </span>
+                  <span className="text-sm font-extrabold font-figures text-[#14532D] mt-0.5">
+                    {activeDonutInfo.pct}%
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Chart Legend */}
+            <div className="grid grid-cols-2 gap-2">
+              {CATEGORY_DISPLAY_ORDER.map((cat) => {
+                const pct =
+                  totals.grand > 0 ? Math.round((totals.map[cat] / totals.grand) * 100) : 0;
+                const active = selectedChartCat === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedChartCat((prev) => (prev === cat ? null : cat))}
+                    className={`min-h-[46px] px-3 py-2 rounded-xl border-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                      active
+                        ? 'bg-[#E3EAE4] border-[#14532D]'
+                        : 'bg-[#EEF2EE] border-[#C9D3CA] hover:bg-[#E3EAE4]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`h-3 w-3 rounded-full shrink-0 ${CATEGORY_BAR_CLASS[cat]}`}
+                        aria-hidden="true"
+                      />
+                      <span className="text-sm font-bold text-[#0A140C] truncate">
+                        {CATEGORY_LABELS[cat]}
+                      </span>
+                    </span>
+                    <span className="text-sm font-extrabold font-figures text-[#0A140C] shrink-0">
+                      {pct}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Flock Purchase vs Ongoing Care */}
+          <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-3 shadow-xs">
+            <h2 className="text-lg font-bold font-display text-[#0A140C]">
+              Flock Cost vs Care Cost
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border-2 border-[#16A34A] p-4">
+                <p className="text-sm font-bold text-[#14532D]">Ongoing care</p>
+                <p className="text-2xl font-extrabold font-figures text-[#14532D] mt-1">
+                  {formatKes(totals.ongoing)}
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-[#14532D] mt-1 font-figures">
+                  {formatKes(ongoingPerBird)} / bird
+                </p>
+              </div>
+              <div className="rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] border-2 border-[#2563EB] p-4">
+                <p className="text-sm font-bold text-[#1E40AF]">Chicks bought</p>
+                <p className="text-2xl font-extrabold font-figures text-[#1E3A8A] mt-1">
+                  {formatKes(totals.map.chicks)}
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-[#1E40AF] mt-1 font-figures">
+                  {totals.grand > 0
+                    ? `${Math.round((totals.map.chicks / totals.grand) * 100)}% of total`
+                    : '0% of total'}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* Monthly Spending Chart */}
+      {monthlySpend.items.length > 0 && (
+        <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <h2 className="text-xl font-bold font-display text-[#0A140C]">
+            Monthly Spending Summary
+          </h2>
+          <div className="space-y-3">
+            {monthlySpend.items.map((month, idx) => {
+              const widthPct =
+                monthlySpend.maxVal > 0
+                  ? Math.max(6, Math.round((month.total / monthlySpend.maxVal) * 100))
+                  : 0;
+              const barColor =
+                idx % 2 === 0
+                  ? 'bg-gradient-to-r from-[#15803D] to-[#22C55E]'
+                  : 'bg-gradient-to-r from-[#D97706] to-[#FBBF24]';
+              return (
+                <div key={month.key} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-base font-bold text-[#0A140C]">
+                      {month.label}
+                      <span className="ml-2 text-sm font-medium text-[#2F4133] font-figures">
+                        ({month.count} {month.count === 1 ? 'item' : 'items'})
+                      </span>
+                    </span>
+                    <span className="text-xl sm:text-2xl font-extrabold font-figures text-[#14532D]">
+                      {formatKes(month.total)}
+                    </span>
+                  </div>
+                  <div className="h-4 w-full rounded-full bg-[#EEF2EE] border border-[#C9D3CA] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${barColor}`}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Full Cost & Loss Records List */}
+      <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 className="text-xl font-bold font-display text-[#0A140C]">
+            All Cost &amp; Loss Records
+          </h2>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'feed', label: 'Feeds' },
+                { id: 'vaccine', label: 'Vaccines' },
+                { id: 'medicine', label: 'Medicines' },
+                { id: 'extra', label: 'Extras' },
+                { id: 'chicks', label: 'Chicks' },
+                { id: 'losses', label: `Losses (${totalDied})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`min-h-[42px] px-3.5 py-1.5 rounded-xl text-sm font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  filter === tab.id
+                    ? 'bg-[#14532D] text-white'
+                    : 'bg-[#E3EAE4] text-[#2F4133] hover:text-[#0A140C]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filter === 'losses' ? (
+          sortedMortality.length === 0 ? (
+            <p className="text-base font-medium text-[#2F4133] py-6 text-center">
+              No chick losses recorded.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#C9D3CA]">
+              {sortedMortality.map((log) => {
+                const isConfirming = confirmingLossId === log.id;
+                const isDeleting = deletingLossId === log.id;
+                return (
+                  <div key={log.id} className="py-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-lg font-extrabold text-[#B91C1C] font-figures">
+                          {log.countDied} {log.countDied === 1 ? 'chick' : 'chicks'} died
+                        </p>
+                        <p className="text-sm sm:text-base font-medium text-[#2F4133]">
+                          {formatDateShort(log.date)} · {log.reason}
+                        </p>
+                      </div>
+                      {!isConfirming && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmingLossId(log.id)}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] text-[#2F4133] hover:text-[#B91C1C] hover:border-[#DC2626] hover:bg-[#FEF2F2] transition-colors"
+                          aria-label="Delete chick loss record"
+                        >
+                          <Trash2 className="w-5 h-5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {isConfirming && (
+                      <div className="rounded-xl border-2 border-[#DC2626] bg-[#FEF2F2] p-3.5 space-y-2.5">
+                        <p className="text-sm font-bold text-[#B91C1C]">
+                          Are you sure you want to delete this entry? ({log.countDied}{' '}
+                          {log.countDied === 1 ? 'chick' : 'chicks'} will be added back to live birds)
+                        </p>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => setConfirmingLossId(null)}
+                            className="min-h-[44px] rounded-xl border-2 border-[#B7C4B8] bg-white text-[#0A140C] font-bold text-sm hover:bg-[#E3EAE4]"
+                          >
+                            No, Keep
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => handleDeleteMortality(log)}
+                            className="min-h-[44px] rounded-xl bg-[#B91C1C] text-white font-bold text-sm hover:bg-red-800 disabled:opacity-60"
+                          >
+                            {isDeleting ? 'Deleting...' : 'Yes, Delete'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : visibleExpenses.length === 0 ? (
+          <div className="py-8 text-center space-y-3">
+            <p className="text-base font-medium text-[#2F4133]">
+              No costs recorded in this category yet.
+            </p>
+            {filter !== 'chicks' && (
+              <button
+                type="button"
+                onClick={() => onOpenAddCost(filter === 'all' ? 'feed' : filter)}
+                className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#14532D] text-white font-bold"
+              >
+                Add First Cost
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="divide-y divide-[#C9D3CA]">
+            {visibleExpenses.map((exp) => (
+              <button
+                key={exp.id}
+                type="button"
+                onClick={() => onInspectCost(exp)}
+                className="w-full text-left py-4 px-2 -mx-2 rounded-xl hover:bg-[#EEF2EE] transition-colors flex items-center justify-between gap-3 min-h-[72px]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`h-12 w-12 rounded-xl border-2 flex items-center justify-center shrink-0 ${
+                      CATEGORY_ICON_BG[exp.category]
+                    }`}
+                  >
+                    {renderCategoryIcon(exp.category, 'w-7 h-7')}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-base sm:text-lg font-bold text-[#0A140C] truncate">
+                      {exp.title}
+                    </p>
+                    <p className="text-sm sm:text-base font-medium text-[#2F4133] truncate">
+                      {CATEGORY_LABELS[exp.category]} · {formatDateShort(exp.date)}
+                      {exp.quantityLabel && exp.category !== 'medicine'
+                        ? ` · ${exp.quantityLabel}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  {exp.needsCostReview && exp.amountKes === 0 ? (
+                    <span className="text-base font-bold text-[#B45309]">Tap to add KES</span>
+                  ) : (
+                    <span className="text-xl sm:text-2xl font-extrabold font-figures text-[#0A140C]">
+                      {formatKes(exp.amountKes)}
+                    </span>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};

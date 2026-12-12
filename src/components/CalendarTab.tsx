@@ -120,13 +120,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     <div className="space-y-6">
       {/* Next Vaccine Alert Card */}
       {nextVaccine && (
-        <section className="bg-white border border-amber-300 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <section className="bg-[#FEF3C7] border-2 border-[#D97706] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
           <div className="space-y-1">
-            <p className="text-xs font-bold text-[#D97706]">NEXT VACCINE DUE</p>
-            <h2 className="text-xl font-bold font-display text-[#1C231D]">
+            <p className="text-xs font-extrabold tracking-wide text-[#92400E]">NEXT VACCINE DUE</p>
+            <h2 className="text-xl font-bold font-display text-[#0A140C]">
               {nextVaccine.name}
             </h2>
-            <p className="text-base text-[#1C231D]">
+            <p className="text-base font-medium text-[#0A140C]">
               Date: <strong>{formatDateShort(nextVaccine.scheduledDate)}</strong> ·{' '}
               {(() => {
                 const diff = daysUntil(nextVaccine.scheduledDate);
@@ -135,12 +135,12 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                 return `In ${diff} day(s)`;
               })()}
             </p>
-            <p className="text-sm text-[#5A635B]">Method: {nextVaccine.method}</p>
+            <p className="text-sm font-medium text-[#2F4133]">Method: {nextVaccine.method}</p>
           </div>
           <button
             type="button"
             onClick={() => onCompleteVaccine(nextVaccine)}
-            className="min-h-[52px] px-5 py-3 rounded-xl bg-[#1F5E3B] text-white font-semibold text-base hover:bg-[#17492D] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[52px] px-5 py-3 rounded-xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] transition-colors whitespace-nowrap shrink-0 shadow-xs"
           >
             Mark Done &amp; Save Cost
           </button>
@@ -149,19 +149,19 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Monthly Farm Calendar */}
-        <section className="lg:col-span-6 bg-white border border-[#E5E0D5] rounded-2xl p-5 space-y-4">
+        <section className="lg:col-span-6 bg-white border-2 border-[#B7C4B8] rounded-2xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <CalendarDays className="w-5 h-5 text-[#1F5E3B]" />
-              <h2 className="text-lg font-bold font-display text-[#1C231D]">{monthTitle}</h2>
+              <CalendarDays className="w-5 h-5 text-[#14532D]" />
+              <h2 className="text-lg font-bold font-display text-[#0A140C]">{monthTitle}</h2>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
                   setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))
                 }
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E5E0D5] hover:bg-[#F2EFE6]"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] text-[#0A140C] hover:bg-[#E3EAE4]"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -171,7 +171,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                 onClick={() =>
                   setViewMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))
                 }
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E5E0D5] hover:bg-[#F2EFE6]"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] text-[#0A140C] hover:bg-[#E3EAE4]"
                 aria-label="Next month"
               >
                 <ChevronRight className="w-5 h-5" />
@@ -179,7 +179,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-[#5A635B]">
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-[#2F4133]">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
               <div key={d} className="py-1">
                 {d}
@@ -187,7 +187,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-1.5">
             {calendarDays.map((iso, idx) => {
               if (!iso) {
                 return <div key={`empty-${idx}`} className="min-h-[46px]" />;
@@ -198,33 +198,43 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               const isToday = iso === todayIsoDate();
               const hasDueVaccine = dayEvents.some((e) => e.kind === 'vaccine_due');
               const hasDoneVaccine = dayEvents.some((e) => e.kind === 'vaccine_done');
+              const hasLoss = dayEvents.some((e) => e.kind === 'loss');
+              const hasOtherEvent = dayEvents.length > 0 && !hasDueVaccine && !hasDoneVaccine && !hasLoss;
 
               return (
                 <button
                   key={iso}
                   type="button"
                   onClick={() => setSelectedDay(iso)}
-                  className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-sm font-figures transition-colors border ${
+                  className={`min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-base sm:text-lg font-figures transition-colors border-2 ${
                     isSelected
-                      ? 'bg-[#1F5E3B] text-white border-[#1F5E3B] font-bold'
+                      ? 'bg-[#14532D] text-white border-[#14532D] font-extrabold'
                       : hasDueVaccine
-                        ? 'bg-amber-50 text-[#1C231D] border-amber-300 font-bold'
-                        : isToday
-                          ? 'bg-[#F2EFE6] text-[#1C231D] border-[#1F5E3B] font-bold'
-                          : 'bg-white text-[#1C231D] border-transparent hover:bg-[#FAF8F3]'
+                        ? 'bg-[#FEF08A] text-[#0A140C] border-[#D97706] font-extrabold'
+                        : hasDoneVaccine
+                          ? 'bg-[#DCFCE7] text-[#14532D] border-[#16A34A] font-extrabold'
+                          : hasLoss
+                            ? 'bg-[#FFE4E6] text-[#9F1239] border-[#E11D48] font-extrabold'
+                            : hasOtherEvent
+                              ? 'bg-[#E0F2FE] text-[#075985] border-[#0284C7] font-bold'
+                              : isToday
+                                ? 'bg-[#E2ECD9] text-[#0A140C] border-[#14532D] font-extrabold'
+                                : 'bg-white text-[#0A140C] border-transparent hover:bg-[#EFF5EA]'
                   }`}
                 >
                   <span>{dayNum}</span>
                   {dayEvents.length > 0 && (
                     <span
-                      className={`text-[10px] leading-none font-sans font-bold ${
+                      className={`text-[10px] leading-none font-sans font-extrabold ${
                         isSelected
-                          ? 'text-white'
+                          ? 'text-[#FBBF24]'
                           : hasDueVaccine
-                            ? 'text-[#D97706]'
+                            ? 'text-[#B45309]'
                             : hasDoneVaccine
-                              ? 'text-[#1F5E3B]'
-                              : 'text-[#5A635B]'
+                              ? 'text-[#14532D]'
+                              : hasLoss
+                                ? 'text-[#BE123C]'
+                                : 'text-[#0369A1]'
                       }`}
                     >
                       {hasDueVaccine ? 'VAX' : `${dayEvents.length}•`}
@@ -236,18 +246,18 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
           </div>
 
           {/* Selected Day Events */}
-          <div className="pt-3 border-t border-[#E5E0D5] space-y-2">
-            <p className="text-sm font-bold text-[#1C231D]">
+          <div className="pt-3 border-t border-[#C9D3CA] space-y-2">
+            <p className="text-sm font-bold text-[#0A140C]">
               Events on {formatDateShort(selectedDay)}
             </p>
             {selectedEvents.length === 0 ? (
-              <p className="text-sm text-[#5A635B]">No farm events logged on this date.</p>
+              <p className="text-sm font-medium text-[#2F4133]">No farm events logged on this date.</p>
             ) : (
               <ul className="space-y-1.5">
                 {selectedEvents.map((ev, i) => (
                   <li
                     key={i}
-                    className="text-sm text-[#1C231D] bg-[#FAF8F3] border border-[#E5E0D5] rounded-xl px-3.5 py-2.5"
+                    className="text-sm font-semibold text-[#0A140C] bg-[#EEF2EE] border-2 border-[#B7C4B8] rounded-xl px-3.5 py-2.5"
                   >
                     {ev.label}
                   </li>
@@ -258,27 +268,27 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         </section>
 
         {/* Full Kenyan Layer Vaccination Order */}
-        <section className="lg:col-span-6 bg-white border border-[#E5E0D5] rounded-2xl p-5 space-y-4">
+        <section className="lg:col-span-6 bg-white border-2 border-[#B7C4B8] rounded-2xl p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold font-display text-[#1C231D]">
+              <h2 className="text-lg font-bold font-display text-[#0A140C]">
                 Kenyan Vaccine Order
               </h2>
-              <p className="text-sm text-[#5A635B]">
+              <p className="text-sm font-medium text-[#2F4133]">
                 Tap any upcoming vaccine to mark it done and save its cost.
               </p>
             </div>
             <button
               type="button"
               onClick={onAddVaccine}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] text-sm font-semibold text-[#1C231D] hover:bg-[#F2EFE6] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border-2 border-[#14532D] bg-[#E3EAE4] text-sm font-bold text-[#14532D] hover:bg-[#14532D] hover:text-white transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Add Vaccine</span>
             </button>
           </div>
 
-          <div className="divide-y divide-[#E5E0D5]">
+          <div className="divide-y divide-[#C9D3CA]">
             {sortedVaccines.map((vax) => {
               const isDone = vax.status === 'completed';
               return (
@@ -288,8 +298,10 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      className={`mt-0.5 h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        isDone ? 'bg-[#1F5E3B]/10 text-[#1F5E3B]' : 'bg-amber-100 text-[#D97706]'
+                      className={`mt-0.5 h-9 w-9 rounded-lg flex items-center justify-center shrink-0 border-2 ${
+                        isDone
+                          ? 'bg-[#DCFCE7] border-[#16A34A] text-[#14532D]'
+                          : 'bg-[#FEF08A] border-[#D97706] text-[#B45309]'
                       }`}
                     >
                       {isDone ? (
@@ -299,8 +311,8 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-base font-bold text-[#1C231D]">{vax.name}</p>
-                      <p className="text-sm text-[#5A635B]">
+                      <p className="text-base font-bold text-[#0A140C]">{vax.name}</p>
+                      <p className="text-sm font-medium text-[#2F4133]">
                         {isDone
                           ? `Done ${formatDateShort(vax.completedDate || vax.scheduledDate)}`
                           : `Due ${formatDateShort(vax.scheduledDate)}`}{' '}
@@ -314,7 +326,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onCompleteVaccine(vax)}
-                        className="min-h-[44px] px-3 py-1.5 rounded-xl text-sm font-bold font-figures text-[#1F5E3B] hover:bg-[#F2EFE6]"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] text-base sm:text-lg font-extrabold font-figures text-[#14532D] hover:bg-[#E3EAE4]"
                       >
                         {vax.costKes > 0 ? formatKes(vax.costKes) : 'Edit'}
                       </button>
@@ -322,7 +334,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onCompleteVaccine(vax)}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1F5E3B] text-white text-sm font-semibold hover:bg-[#17492D] whitespace-nowrap"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#14532D] text-white text-sm font-bold hover:bg-[#0E3D20] whitespace-nowrap"
                       >
                         Mark Done
                       </button>

@@ -39,7 +39,7 @@ export const HenLogoIcon: React.FC<{ className?: string }> = ({ className = 'w-9
     />
     {/* Cheek & Eye */}
     <ellipse cx="29.8" cy="27.8" rx="3.5" ry="2.8" fill="#E6DEC9" />
-    <circle cx="28.5" cy="27.5" r="1.8" fill="#1C231D" />
+    <circle cx="28.5" cy="27.5" r="1.8" fill="#0A140C" />
     <circle cx="27.9" cy="26.9" r="0.65" fill="#FFFFFF" />
   </svg>
 );
@@ -69,7 +69,7 @@ export const ChickIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h
     />
     {/* Cheek & speckles */}
     <ellipse cx="16.5" cy="17" rx="2.8" ry="2.2" fill="#E5DCC8" />
-    <circle cx="15.5" cy="16.8" r="1.4" fill="#1C231D" />
+    <circle cx="15.5" cy="16.8" r="1.4" fill="#0A140C" />
     <circle cx="15" cy="16.3" r="0.5" fill="#FFFFFF" />
     <circle cx="18" cy="24.5" r="0.75" fill="#C4B699" />
     <circle cx="21" cy="26.5" r="0.85" fill="#C4B699" />
@@ -105,7 +105,7 @@ export const FeedSackIcon: React.FC<{ className?: string }> = ({ className = 'w-
     {/* Rope tie */}
     <rect x="10.8" y="8" width="14.4" height="2.8" rx="1.4" fill="#92400E" />
     {/* Golden wheat/grain badge on sack */}
-    <circle cx="18" cy="21.5" r="6.2" fill="#1F5E3B" />
+    <circle cx="18" cy="21.5" r="6.2" fill="#14532D" />
     <path d="M18 17.5V25.5" stroke="#FBBF24" strokeWidth="1.6" strokeLinecap="round" />
     <path d="M18 20L15.5 18.2M18 22.5L15.5 20.8M18 20L20.5 18.2M18 22.5L20.5 20.8" stroke="#FBBF24" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
@@ -149,7 +149,7 @@ export const SyringeCalendarIcon: React.FC<{ className?: string }> = ({ classNam
     {/* Diagonal Vaccine Syringe overlapping bottom-right */}
     <path d="M27.5 14.5L32.5 9.5" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
     <path d="M23.5 14.5L28 19L20.5 26.5L16 22L23.5 14.5Z" fill="#E2E8F0" stroke="#64748B" strokeWidth="1" />
-    <path d="M18.5 19.5L23 24L20.5 26.5L16 22L18.5 19.5Z" fill="#1F5E3B" />
+    <path d="M18.5 19.5L23 24L20.5 26.5L16 22L18.5 19.5Z" fill="#14532D" />
     <path d="M16.5 25L13.5 28M12 26.5L15 29.5" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
@@ -158,7 +158,7 @@ export const VaccineCategoryIcon: React.FC<{ className?: string }> = ({ classNam
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
     <path d="M21 7L25 3" stroke="#94A3B8" strokeWidth="1.8" strokeLinecap="round" />
     <path d="M17.5 6.5L21.5 10.5L12.5 19.5L8.5 15.5L17.5 6.5Z" fill="#E2E8F0" stroke="#64748B" strokeWidth="1.1" />
-    <path d="M11.5 12.5L15.5 16.5L12.5 19.5L8.5 15.5L11.5 12.5Z" fill="#1F5E3B" />
+    <path d="M11.5 12.5L15.5 16.5L12.5 19.5L8.5 15.5L11.5 12.5Z" fill="#14532D" />
     <path d="M8.5 18L5.5 21M4 19.5L7 22.5" stroke="#475569" strokeWidth="1.8" strokeLinecap="round" />
     <path d="M22 17.5C22 17.5 24.5 20.5 24.5 22C24.5 23.4 23.4 24.5 22 24.5C20.6 24.5 19.5 23.4 19.5 22C19.5 20.5 22 17.5 22 17.5Z" fill="#D97706" />
   </svg>
@@ -174,9 +174,35 @@ export const MedicineCategoryIcon: React.FC<{ className?: string }> = ({ classNa
 
 export const ExtraCategoryIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M14 4V7" stroke="#5A635B" strokeWidth="2" strokeLinecap="round" />
+    <path d="M14 4V7" stroke="#2F4133" strokeWidth="2" strokeLinecap="round" />
     <path d="M7 14C7 9.8 10.1 7 14 7C17.9 7 21 9.8 21 14H7Z" fill="#F59E0B" stroke="#B45309" strokeWidth="1.2" />
     <circle cx="14" cy="15.5" r="2.8" fill="#FEF08A" />
     <path d="M9.5 19.5L8 22.5M14 20V23.5M18.5 19.5L20 22.5" stroke="#D97706" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+export const ChicksCategoryIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+    {/* Fluffy yellow day-old chick */}
+    <path d="M8.5 11.5L4.5 13L8.8 14.2Z" fill="#EA580C" />
+    <ellipse cx="15.5" cy="18" rx="7.5" ry="6" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.1" />
+    <circle cx="12.5" cy="11.5" r="5" fill="#FDE047" stroke="#CA8A04" strokeWidth="1.1" />
+    <path d="M16 16.2C18.5 15.8 20.5 17.5 19.5 19.5C18.5 21 15.5 20.8 14 19.2" fill="#F59E0B" />
+    <circle cx="10.8" cy="10.8" r="1.1" fill="#0A140C" />
+    <circle cx="10.4" cy="10.4" r="0.38" fill="#FFFFFF" />
+    <path d="M13 23.8V26M11.5 26H14.5M17.5 23.8V26M16 26H19" stroke="#EA580C" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const CostsWalletIcon: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+    {/* Wallet / Cost ledger */}
+    <rect x="4" y="8" width="26" height="21" rx="5" fill="#14532D" stroke="#0E3D20" strokeWidth="1.2" />
+    <path d="M4 13.5H30" stroke="#FBBF24" strokeWidth="2" />
+    <rect x="20" y="16" width="12" height="8" rx="3" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" />
+    <circle cx="24" cy="20" r="1.6" fill="#14532D" />
+    {/* Gold coin peeking at top */}
+    <circle cx="13" cy="8.5" r="4.5" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" />
+    <path d="M13 6.5V10.5M11.5 8.5H14.5" stroke="#92400E" strokeWidth="1.3" strokeLinecap="round" />
   </svg>
 );

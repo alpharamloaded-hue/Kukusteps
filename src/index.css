@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #FAF8F3;
+  --bg-canvas: #EFF5EA;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #F2EFE6;
-  --border-stone: #E5E0D5;
-  --text-ink: #1C231D;
-  --text-muted: #5A635B;
-  --brand-green: #1F5E3B;
-  --brand-green-hover: #17492D;
-  --accent-amber: #D97706;
+  --bg-subtle: #E2ECD9;
+  --border-stone: #B5C6AE;
+  --border-input: #7D9876;
+  --text-ink: #0A140C;
+  --text-muted: #2F4133;
+  --brand-green: #14532D;
+  --brand-green-hover: #0E3D20;
+  --accent-amber: #B45309;
   --danger-red: #B91C1C;
   --font-display: 'Outfit', system-ui, sans-serif;
   --font-sans: 'Public Sans', system-ui, sans-serif;

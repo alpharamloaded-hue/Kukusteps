@@ -515,4 +515,230 @@ export async function updateFarmSettings(
   }
 }
 
+const OLD_SEED_FEED_AMOUNTS: Record<string, number[]> = {
+  '2026-11-18': [4600],
+  '2026-12-08': [0],
+};
+
+const OLD_SEED_VACCINE_AMOUNTS: Record<string, number[]> = {
+  '2026-11-06': [500],
+  '2026-11-16': [550],
+  '2026-11-24': [550],
+  '2026-12-02': [350],
+};
+
+function findMatchingExpense(
+  expenses: ExpenseDoc[],
+  seed: (typeof DEFAULT_SEED_EXPENSES)[number]
+): ExpenseDoc | undefined {
+  if (seed.category === 'chicks') {
+    return expenses.find(
+      (e) =>
+        (e.category === 'chicks' || e.category === 'extra') &&
+        e.title.toLowerCase().includes('chick')
+    );
+  }
+
+  if (seed.category === 'extra') {
+    const seedTitle = seed.title.toLowerCase();
+    if (seedTitle.includes('charcoal')) {
+      return expenses.find(
+        (e) => e.category === 'extra' && e.title.toLowerCase().includes('charcoal')
+      );
+    }
+    if (seedTitle.includes('transport') || seedTitle.includes('misc')) {
+      return expenses.find(
+        (e) =>
+          e.category === 'extra' &&
+          (e.title.toLowerCase().includes('transport') || e.title.toLowerCase().includes('misc'))
+      );
+    }
+  }
+
+  const byCategoryAndDate = expenses.find(
+    (e) => e.category === seed.category && e.date === seed.date
+  );
+  if (byCategoryAndDate) return byCategoryAndDate;
+
+  if (seed.category === 'medicine' && seed.title.toLowerCase().includes('multivitamin')) {
+    return expenses.find(
+      (e) => e.category === 'medicine' && e.title.toLowerCase().includes('multivitamin')
+    );
+  }
+  return undefined;
+}
+
+export function needsDec10CostSync(
+  farm: FarmDoc,
+  expenses: ExpenseDoc[],
+  vaccines: VaccineDoc[]
+): boolean {
+  const isTargetFlock =
+    farm.arrivalDate === '2026-11-04' ||
+    farm.name.trim().toLowerCase().includes("mary's farm");
+  if (!isTargetFlock) {
+    return false;
+  }
+
+  for (const seed of DEFAULT_SEED_EXPENSES) {
+    const match = findMatchingExpense(expenses, seed);
+    if (!match) return true;
+    if (seed.category === 'feed') {
+      const oldList = OLD_SEED_FEED_AMOUNTS[seed.date] || [];
+      if (oldList.includes(match.amountKes) || match.needsCostReview) return true;
+    }
+    if (seed.category === 'vaccine') {
+      const oldList = OLD_SEED_VACCINE_AMOUNTS[seed.date] || [];
+      if (oldList.includes(match.amountKes)) return true;
+    }
+    if (seed.category === 'chicks' && match.category !== 'chicks') {
+      return true;
+    }
+    if (
+      seed.category === 'extra' &&
+      seed.title.toLowerCase().includes('charcoal') &&
+      match.date === '2026-12-10'
+    ) {
+      return true;
+    }
+  }
+
+  for (const seedVax of DEFAULT_SEED_VACCINES.slice(0, 4)) {
+    const matchVax = vaccines.find((v) => v.orderIndex === seedVax.orderIndex);
+    if (matchVax && matchVax.costKes !== seedVax.costKes) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export async function syncNov4Dec10Costs(
+  farmId: string,
+  currentExpenses: ExpenseDoc[],
+  currentVaccines: VaccineDoc[]
+): Promise<number> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Not signed in');
+
+  const batch = writeBatch(db);
+  let changesCount = 0;
+
+  for (const seed of DEFAULT_SEED_EXPENSES) {
+    const match = findMatchingExpense(currentExpenses, seed);
+    if (!match) {
+      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
+      batch.set(expRef, {
+        category: seed.category,
+        title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
+        amountKes: seed.amountKes,
+        quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
+        date: seed.date,
+        notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
+        needsCostReview: false,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      changesCount += 1;
+      continue;
+    }
+
+    if (seed.category === 'feed') {
+      const oldList = OLD_SEED_FEED_AMOUNTS[seed.date] || [];
+      if (oldList.includes(match.amountKes) || match.needsCostReview) {
+        const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
+        batch.update(expRef, {
+          category: seed.category,
+          title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
+          amountKes: seed.amountKes,
+          quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
+          date: seed.date,
+          notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
+          needsCostReview: false,
+          updatedAt: serverTimestamp(),
+        });
+        changesCount += 1;
+      }
+    } else if (seed.category === 'vaccine') {
+      const oldList = OLD_SEED_VACCINE_AMOUNTS[seed.date] || [];
+      if (oldList.includes(match.amountKes)) {
+        const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
+        batch.update(expRef, {
+          category: seed.category,
+          title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
+          amountKes: seed.amountKes,
+          quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
+          date: seed.date,
+          notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
+          needsCostReview: false,
+          updatedAt: serverTimestamp(),
+        });
+        changesCount += 1;
+      }
+    } else if (seed.category === 'chicks' && match.category !== 'chicks') {
+      const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
+      batch.update(expRef, {
+        category: 'chicks',
+        updatedAt: serverTimestamp(),
+      });
+      changesCount += 1;
+    } else if (
+      seed.category === 'extra' &&
+      seed.title.toLowerCase().includes('charcoal') &&
+      match.date === '2026-12-10'
+    ) {
+      const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
+      batch.update(expRef, {
+        date: '2026-11-04',
+        updatedAt: serverTimestamp(),
+      });
+      changesCount += 1;
+    }
+  }
+
+  if (currentVaccines.length === 0) {
+    for (const seedVax of DEFAULT_SEED_VACCINES) {
+      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${seedVax.orderIndex}`);
+      batch.set(vaxRef, {
+        orderIndex: seedVax.orderIndex,
+        name: clampString(seedVax.name, SCHEMA_LIMITS.titleMax),
+        stageLabel: clampString(seedVax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
+        scheduledDate: seedVax.scheduledDate,
+        status: seedVax.status,
+        costKes: seedVax.costKes,
+        method: clampString(seedVax.method, SCHEMA_LIMITS.methodMax),
+        completedDate: seedVax.completedDate,
+        notes: clampString(seedVax.notes, SCHEMA_LIMITS.notesMax),
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      changesCount += 1;
+    }
+  } else {
+    for (const seedVax of DEFAULT_SEED_VACCINES.slice(0, 4)) {
+      const matchVax = currentVaccines.find((v) => v.orderIndex === seedVax.orderIndex);
+      if (matchVax && matchVax.costKes !== seedVax.costKes) {
+        const vaxRef = doc(db, 'farms', farmId, 'vaccines', matchVax.id);
+        batch.update(vaxRef, {
+          costKes: seedVax.costKes,
+          updatedAt: serverTimestamp(),
+        });
+        changesCount += 1;
+      }
+    }
+  }
+
+  if (changesCount > 0) {
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/syncDec10`);
+    }
+  }
+
+  return changesCount;
+}
+
 export type { ExpenseDoc };

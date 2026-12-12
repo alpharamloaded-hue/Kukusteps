@@ -76,8 +76,8 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
         onClick={install}
         className={
           variant === 'compact'
-            ? 'min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#1F5E3B] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#17492D] transition-colors whitespace-nowrap shrink-0'
-            : 'w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#1F5E3B] px-4 py-3 text-base font-semibold text-white hover:bg-[#17492D] transition-colors'
+            ? 'min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#14532D] px-3.5 py-2 text-sm font-bold text-white hover:bg-[#0E3D20] transition-colors whitespace-nowrap shrink-0'
+            : 'w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#14532D] px-4 py-3 text-base font-bold text-white hover:bg-[#0E3D20] transition-colors'
         }
       >
         <Download className="w-5 h-5 shrink-0" />
@@ -93,8 +93,8 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
         onClick={() => setShowGuide(true)}
         className={
           variant === 'compact'
-            ? 'min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[#E5E0D5] bg-white px-3.5 py-2 text-sm font-semibold text-[#1C231D] hover:bg-[#F2EFE6] transition-colors whitespace-nowrap shrink-0'
-            : 'w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] px-4 py-3 text-base font-semibold text-[#1C231D] hover:bg-[#F2EFE6] transition-colors'
+            ? 'min-h-[44px] inline-flex items-center gap-2 rounded-xl border-2 border-[#B7C4B8] bg-white px-3.5 py-2 text-sm font-bold text-[#0A140C] hover:bg-[#E3EAE4] transition-colors whitespace-nowrap shrink-0'
+            : 'w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] px-4 py-3 text-base font-bold text-[#0A140C] hover:bg-[#E3EAE4] transition-colors'
         }
       >
         <Download className="w-5 h-5 shrink-0" />
@@ -103,19 +103,19 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
 
       {showGuide && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-sm rounded-2xl bg-white border border-[#E5E0D5] p-6 space-y-4 shadow-xl">
+          <div className="w-full max-w-sm rounded-2xl bg-white border-2 border-[#B7C4B8] p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between gap-4">
-              <h3 className="text-lg font-bold font-display text-[#1C231D]">
+              <h3 className="text-lg font-bold font-display text-[#0A140C]">
                 Install KukuTrack on Phone
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#5A635B] hover:bg-[#F2EFE6]"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#2F4133] hover:bg-[#E3EAE4]"
                 aria-label="Close"
               >
                 <X className="w-5 h-5" />
@@ -123,7 +123,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
             </div>
 
             {isIOS ? (
-              <div className="space-y-3 text-base text-[#1C231D]">
+              <div className="space-y-3 text-base text-[#0A140C]">
                 <p>
                   1. Tap the <Share className="inline w-4 h-4 mx-0.5" /> <strong>Share</strong> button
                   at the bottom of Safari.
@@ -134,7 +134,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
                 <p>3. Tap <strong>Add</strong> in the top corner.</p>
               </div>
             ) : (
-              <div className="space-y-3 text-base text-[#1C231D]">
+              <div className="space-y-3 text-base text-[#0A140C]">
                 <p>
                   1. Open this website in <strong>Google Chrome</strong> on your Android phone.
                 </p>
@@ -144,7 +144,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
                 <p>
                   3. Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
                 </p>
-                <p className="text-sm text-[#5A635B]">
+                <p className="text-sm font-medium text-[#2F4133]">
                   No Play Store needed — KukuTrack opens full-screen like a normal phone app.
                 </p>
               </div>
@@ -153,7 +153,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="w-full min-h-[48px] rounded-xl bg-[#1F5E3B] text-white font-semibold hover:bg-[#17492D] transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-[#14532D] text-white font-bold hover:bg-[#0E3D20] transition-colors"
             >
               Got It
             </button>

@@ -30,8 +30,8 @@ export default defineConfig(() => {
           short_name: 'KukuTrack',
           description:
             'Simple poultry farm cost, daily feed, vaccine calendar, egg laying, and break-even tracker for Kenyan farmers.',
-          theme_color: '#1F5E3B',
-          background_color: '#FAF8F3',
+          theme_color: '#14532D',
+          background_color: '#EEF2EE',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: base,

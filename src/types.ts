@@ -1,9 +1,9 @@
 import { Timestamp } from 'firebase/firestore';
 
-export type ExpenseCategory = 'feed' | 'vaccine' | 'medicine' | 'extra';
+export type ExpenseCategory = 'chicks' | 'feed' | 'vaccine' | 'medicine' | 'extra';
 export type VaccineStatus = 'completed' | 'upcoming';
 export type EggPeriodType = 'daily' | 'weekly';
-export type AppTab = 'home' | 'feed' | 'eggs' | 'calendar';
+export type AppTab = 'home' | 'costs' | 'feed' | 'eggs' | 'calendar';
 
 export const SCHEMA_LIMITS = {
   farmNameMax: 80,

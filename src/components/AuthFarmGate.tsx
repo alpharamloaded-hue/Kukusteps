@@ -7,7 +7,8 @@ import { HenLogoIcon } from './ChickenIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   blockNegativeKeys,
-  sanitizeNonNegativeNumberString,
+  formatInputWithCommas,
+  parseCommaNumber,
 } from '../lib/poultryStandards';
 
 interface AuthFarmGateProps {
@@ -59,11 +60,14 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
     setBusy(true);
     try {
       if (mode === 'create') {
-        const parsedInitial = Math.max(1, Math.floor(Number(initialChicks) || 300));
+        const rawInitial = parseCommaNumber(initialChicks);
+        const rawLive = parseCommaNumber(liveChicks);
+        const rawTray = parseCommaNumber(trayPrice);
+        const parsedInitial = Math.max(1, Math.floor(Number.isNaN(rawInitial) ? 300 : rawInitial));
         const parsedLive = seedNov4
           ? 285
-          : Math.max(0, Math.min(parsedInitial, Math.floor(Number(liveChicks) || parsedInitial)));
-        const parsedTrayPrice = Math.max(0, Number(trayPrice) || 0);
+          : Math.max(0, Math.min(parsedInitial, Math.floor(Number.isNaN(rawLive) ? parsedInitial : rawLive)));
+        const parsedTrayPrice = Math.max(0, Number.isNaN(rawTray) ? 0 : rawTray);
         const farmId = await createFarmWithSeed({
           farmName,
           pin,
@@ -86,25 +90,27 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F3] text-[#1C231D] flex flex-col justify-center px-4 py-8">
+    <div className="min-h-screen bg-[#EEF2EE] text-[#0A140C] flex flex-col justify-center px-4 py-8">
       <div className="max-w-lg w-full mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <HenLogoIcon className="w-12 h-12 shrink-0" />
             <div>
-              <h1 className="text-2xl font-bold font-display text-[#1C231D]">KukuTrack</h1>
-              <p className="text-sm text-[#5A635B]">Simple Poultry Records &amp; Costs</p>
+              <h1 className="text-2xl font-bold font-display text-[#0A140C]">KukuTrack</h1>
+              <p className="text-sm font-semibold text-[#2F4133]">Simple Poultry Records &amp; Costs</p>
             </div>
           </div>
           <PWAInstallButton variant="compact" />
         </div>
 
-        <div className="bg-white border border-[#E5E0D5] rounded-2xl p-6 space-y-6 shadow-sm">
+        <div className="bg-white border-2 border-[#B7C4B8] rounded-2xl p-6 space-y-6 shadow-sm">
           {!user ? (
             <div className="space-y-5">
               <div className="space-y-2">
-                <h2 className="text-xl font-bold font-display">Step 1: Sign in to Sync Your Farm</h2>
-                <p className="text-base text-[#5A635B]">
+                <h2 className="text-xl font-bold font-display text-[#0A140C]">
+                  Step 1: Sign in to Sync Your Farm
+                </h2>
+                <p className="text-base font-medium text-[#2F4133]">
                   Sign in once with your Google account so your records stay safe and sync
                   automatically across your farm&apos;s phones.
                 </p>
@@ -114,45 +120,47 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                 type="button"
                 disabled={busy}
                 onClick={handleGoogleSignIn}
-                className="w-full min-h-[54px] rounded-xl bg-[#1F5E3B] text-white font-semibold text-base px-4 py-3 hover:bg-[#17492D] disabled:opacity-60 transition-colors flex items-center justify-center gap-3"
+                className="w-full min-h-[54px] rounded-xl bg-[#14532D] text-white font-bold text-base px-4 py-3 hover:bg-[#0E3D20] disabled:opacity-60 transition-colors flex items-center justify-center gap-3 shadow-xs"
               >
                 <ShieldCheck className="w-5 h-5 shrink-0" />
                 <span>{busy ? 'Signing in...' : 'Continue with Google'}</span>
               </button>
 
               {errorMsg && (
-                <p className="text-sm font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded-xl p-3">
+                <p className="text-sm font-bold text-[#B91C1C] bg-[#FEF2F2] border-2 border-[#DC2626] rounded-xl p-3">
                   {errorMsg}
                 </p>
               )}
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E5E0D5]">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#C9D3CA]">
                 <div className="min-w-0">
-                  <p className="text-xs text-[#5A635B]">Signed in as</p>
-                  <p className="text-sm font-semibold truncate">{user.email || user.displayName}</p>
+                  <p className="text-xs font-semibold text-[#2F4133]">Signed in as</p>
+                  <p className="text-sm font-bold text-[#0A140C] truncate">
+                    {user.email || user.displayName}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => signOutUser()}
-                  className="min-h-[44px] px-3 py-2 text-sm font-semibold text-[#5A635B] hover:text-[#1C231D] rounded-xl hover:bg-[#F2EFE6] transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3 py-2 text-sm font-bold text-[#14532D] border border-[#B7C4B8] bg-[#EEF2EE] rounded-xl hover:bg-[#E3EAE4] transition-colors whitespace-nowrap shrink-0"
                 >
                   Change Account
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 p-1 bg-[#F2EFE6] rounded-xl">
+              <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#E3EAE4] border border-[#B7C4B8] rounded-xl">
                 <button
                   type="button"
                   onClick={() => {
                     setMode('create');
                     setErrorMsg('');
                   }}
-                  className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors whitespace-nowrap px-3 ${
+                  className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap px-3 ${
                     mode === 'create'
-                      ? 'bg-white text-[#1C231D] shadow-sm'
-                      : 'text-[#5A635B] hover:text-[#1C231D]'
+                      ? 'bg-[#14532D] text-white shadow-xs'
+                      : 'text-[#2F4133] hover:text-[#0A140C]'
                   }`}
                 >
                   Start My Farm
@@ -163,10 +171,10 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                     setMode('join');
                     setErrorMsg('');
                   }}
-                  className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors whitespace-nowrap px-3 ${
+                  className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap px-3 ${
                     mode === 'join'
-                      ? 'bg-white text-[#1C231D] shadow-sm'
-                      : 'text-[#5A635B] hover:text-[#1C231D]'
+                      ? 'bg-[#14532D] text-white shadow-xs'
+                      : 'text-[#2F4133] hover:text-[#0A140C]'
                   }`}
                 >
                   Join Existing Farm
@@ -175,7 +183,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-semibold text-[#1C231D] mb-1.5">
+                  <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
                     Farm Name
                   </label>
                   <input
@@ -184,12 +192,12 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                     onChange={(e) => setFarmName(e.target.value)}
                     placeholder="e.g. KukuTrack Farm"
                     maxLength={80}
-                    className="w-full min-h-[48px] rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] px-4 py-2.5 text-base text-[#1C231D] focus:outline-none focus:ring-2 focus:ring-[#1F5E3B]"
+                    className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white px-4 py-2.5 text-base font-medium text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-semibold text-[#1C231D] mb-1.5">
+                  <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
                     Secret Farm PIN (share only with trusted farm partners)
                   </label>
                   <div className="relative">
@@ -199,12 +207,12 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                       onChange={(e) => setPin(e.target.value)}
                       placeholder="Choose a secret PIN (e.g. 482910)"
                       inputMode="text"
-                      className="w-full min-h-[48px] rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] pl-4 pr-12 py-2.5 text-base font-figures text-[#1C231D] focus:outline-none focus:ring-2 focus:ring-[#1F5E3B]"
+                      className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white pl-4 pr-12 py-2.5 text-base font-bold font-figures text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin((s) => !s)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#5A635B] hover:text-[#1C231D]"
+                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#2F4133] hover:text-[#0A140C]"
                       aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
                     >
                       {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -213,21 +221,22 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                 </div>
 
                 {mode === 'create' && (
-                  <div className="rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] p-4 space-y-3">
+                  <div className="rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] p-4 space-y-3">
                     <label className="flex items-start gap-3 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={seedNov4}
                         onChange={(e) => setSeedNov4(e.target.checked)}
-                        className="mt-1 h-5 w-5 rounded accent-[#1F5E3B] shrink-0"
+                        className="mt-1 h-5 w-5 rounded accent-[#14532D] shrink-0"
                       />
                       <div>
-                        <span className="block text-sm font-semibold text-[#1C231D]">
+                        <span className="block text-sm font-bold text-[#0A140C]">
                           Pre-load my Nov 4, 2026 flock records
                         </span>
-                        <span className="block text-xs text-[#5A635B] mt-0.5">
-                          Loads 300 chicks (285 live), Nov 4 &amp; Nov 18 feeds (KES 4,300 &amp;
-                          4,600), Dec 8 feed reminder, 4 completed vaccines, and Dec 22 schedule.
+                        <span className="block text-xs font-medium text-[#2F4133] mt-0.5">
+                          Loads 300 chicks (285 live, KES 48,000), transport/misc (KES 2,000), feeds
+                          (KES 21,500), 4 vaccines (KES 1,900), multivitamin (KES 800), charcoal (KES
+                          3,000), and Dec 22 schedule.
                         </span>
                       </div>
                     </label>
@@ -235,48 +244,46 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                     {!seedNov4 && (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                         <div>
-                          <label className="block text-xs font-semibold text-[#5A635B] mb-1">
+                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
                             Arrival Date
                           </label>
                           <input
                             type="date"
                             value={arrivalDate}
                             onChange={(e) => setArrivalDate(e.target.value)}
-                            className="w-full min-h-[44px] rounded-lg border border-[#E5E0D5] bg-white px-3 text-sm"
+                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-medium text-[#0A140C]"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-[#5A635B] mb-1">
+                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
                             Initial Chicks
                           </label>
                           <input
-                            type="number"
+                            type="text"
                             inputMode="numeric"
-                            min={1}
                             value={initialChicks}
                             onKeyDown={blockNegativeKeys}
                             onChange={(e) => {
-                              const clean = sanitizeNonNegativeNumberString(e.target.value, false);
+                              const clean = formatInputWithCommas(e.target.value, false);
                               setInitialChicks(clean);
                               setLiveChicks(clean);
                             }}
-                            className="w-full min-h-[44px] rounded-lg border border-[#E5E0D5] bg-white px-3 text-sm font-figures"
+                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-[#5A635B] mb-1">
+                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
                             Tray Price (KES)
                           </label>
                           <input
-                            type="number"
+                            type="text"
                             inputMode="numeric"
-                            min={0}
                             value={trayPrice}
                             onKeyDown={blockNegativeKeys}
                             onChange={(e) =>
-                              setTrayPrice(sanitizeNonNegativeNumberString(e.target.value, false))
+                              setTrayPrice(formatInputWithCommas(e.target.value, false))
                             }
-                            className="w-full min-h-[44px] rounded-lg border border-[#E5E0D5] bg-white px-3 text-sm font-figures"
+                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
                           />
                         </div>
                       </div>
@@ -284,11 +291,11 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
                   </div>
                 )}
 
-                <div className="flex items-start gap-2.5 text-xs text-[#5A635B]">
+                <div className="flex items-start gap-2.5 text-xs font-medium text-[#2F4133]">
                   {mode === 'create' ? (
-                    <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#1F5E3B]" />
+                    <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#14532D]" />
                   ) : (
-                    <Users className="w-4 h-4 shrink-0 mt-0.5 text-[#1F5E3B]" />
+                    <Users className="w-4 h-4 shrink-0 mt-0.5 text-[#14532D]" />
                   )}
                   <p>
                     {mode === 'create'
@@ -299,7 +306,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
               </div>
 
               {errorMsg && (
-                <p className="text-sm font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded-xl p-3">
+                <p className="text-sm font-bold text-[#B91C1C] bg-[#FEF2F2] border-2 border-[#DC2626] rounded-xl p-3">
                   {errorMsg}
                 </p>
               )}
@@ -307,7 +314,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[54px] rounded-xl bg-[#1F5E3B] text-white font-semibold text-base px-4 py-3 hover:bg-[#17492D] disabled:opacity-60 transition-colors"
+                className="w-full min-h-[54px] rounded-xl bg-[#14532D] text-white font-bold text-base px-4 py-3 hover:bg-[#0E3D20] disabled:opacity-60 transition-colors shadow-xs"
               >
                 {busy
                   ? 'Connecting...'

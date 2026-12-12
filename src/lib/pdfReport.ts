@@ -72,6 +72,7 @@ export async function downloadFarmReportPdf({
   const totalDied = Math.max(0, farm.initialChicks - farm.currentLiveChicks);
 
   const totals: Record<ExpenseCategory, number> = {
+    chicks: 0,
     feed: 0,
     vaccine: 0,
     medicine: 0,
@@ -80,7 +81,8 @@ export async function downloadFarmReportPdf({
   for (const exp of expenses) {
     totals[exp.category] += exp.amountKes;
   }
-  const grandTotalCost = totals.feed + totals.vaccine + totals.medicine + totals.extra;
+  const grandTotalCost =
+    totals.chicks + totals.feed + totals.vaccine + totals.medicine + totals.extra;
   const costPerBird = farm.currentLiveChicks > 0 ? grandTotalCost / farm.currentLiveChicks : 0;
 
   const totalTrays = eggLogs.reduce((acc, item) => acc + item.traysCount, 0);
@@ -138,7 +140,7 @@ export async function downloadFarmReportPdf({
 
   // Section 2: Big Cost Breakdown
   drawSectionHeading('2. TOTAL FARM COSTS (KES)');
-  const categories: ExpenseCategory[] = ['feed', 'vaccine', 'medicine', 'extra'];
+  const categories: ExpenseCategory[] = ['feed', 'vaccine', 'medicine', 'extra', 'chicks'];
   for (const cat of categories) {
     ensureSpace(9);
     doc.setFont('helvetica', 'normal');
@@ -243,7 +245,9 @@ export async function downloadFarmReportPdf({
     doc.text('No expenses recorded yet.', margin + 2, y);
   } else {
     for (const exp of sortedExpenses) {
-      ensureSpace(13);
+      const qtyPart = exp.quantityLabel ? ` (${exp.quantityLabel})` : '';
+      const lineText = doc.splitTextToSize(`${exp.title}${qtyPart}`, contentWidth - 6);
+      ensureSpace(9 + lineText.length * 5.5);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
       doc.text(`${formatDateShort(exp.date)} · ${CATEGORY_LABELS[exp.category]}`, margin + 2, y);
@@ -256,11 +260,8 @@ export async function downloadFarmReportPdf({
       y += 5.5;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
-      const qtyPart = exp.quantityLabel ? ` (${exp.quantityLabel})` : '';
-      const lineText = doc.splitTextToSize(`${exp.title}${qtyPart}`, contentWidth - 6);
-      ensureSpace(lineText.length * 5.5 + 3);
       doc.text(lineText, margin + 4, y);
-      y += lineText.length * 5.5 + 4;
+      y += lineText.length * 5.2 + 3.5;
     }
   }
 

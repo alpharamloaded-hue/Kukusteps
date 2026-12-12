@@ -36,16 +36,16 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#FAF8F3] text-[#1C231D]">
-          <div className="max-w-md w-full bg-white border border-[#E5E0D5] rounded-2xl p-6 space-y-4">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[#EEF2EE] text-[#0A140C]">
+          <div className="max-w-md w-full bg-white border-2 border-[#B7C4B8] rounded-2xl p-6 space-y-4 shadow-sm">
             <h2 className="text-xl font-bold font-display text-[#B91C1C]">
               Farm Connection Issue
             </h2>
-            <p className="text-base text-[#5A635B]">{friendlyText}</p>
+            <p className="text-base font-medium text-[#2F4133]">{friendlyText}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full min-h-[48px] rounded-xl bg-[#1F5E3B] text-white font-semibold px-4 py-3 hover:bg-[#17492D] transition-colors"
+              className="w-full min-h-[48px] rounded-xl bg-[#14532D] text-white font-bold px-4 py-3 hover:bg-[#0E3D20] transition-colors"
             >
               Reload KukuTrack
             </button>

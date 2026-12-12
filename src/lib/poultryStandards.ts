@@ -18,6 +18,44 @@ export function sanitizeNonNegativeNumberString(
   return cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
 }
 
+export function formatInputWithCommas(raw: string, allowDecimal = false): string {
+  const sanitized = sanitizeNonNegativeNumberString(raw, allowDecimal);
+  if (!sanitized) return '';
+
+  const hasDot = allowDecimal && sanitized.includes('.');
+  const [rawInt, rawDec = ''] = sanitized.split('.');
+  const normalizedInt = rawInt.replace(/^0+(?=\d)/, '') || (hasDot ? '0' : rawInt);
+  const formattedInt = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+  if (!hasDot) return formattedInt;
+  return `${formattedInt}.${rawDec}`;
+}
+
+export function parseCommaNumber(formatted: string): number {
+  const cleaned = formatted.replace(/,/g, '').trim();
+  if (!cleaned) return NaN;
+  return Number(cleaned);
+}
+
+export function formatFeedQuantityLabel(count: number, unit: 'sacks' | 'kg'): string {
+  const safe = Math.max(1, Math.round(count));
+  if (unit === 'kg') return `${safe} kg`;
+  return safe === 1 ? '1 sack' : `${safe} sacks`;
+}
+
+export function parseFeedQuantityLabel(label: string): { count: number; unit: 'sacks' | 'kg' } {
+  const lower = label.toLowerCase();
+  const numMatch = lower.match(/\d+/);
+  const num = numMatch ? Math.max(1, parseInt(numMatch[0], 10)) : 1;
+  if (lower.includes('kg') && !lower.includes('sack')) {
+    return { count: num, unit: 'kg' };
+  }
+  if (lower.includes('1 sack') || lower.includes('70 kg')) {
+    return { count: 1, unit: 'sacks' };
+  }
+  return { count: num, unit: 'sacks' };
+}
+
 export interface WeeklyFeedStandard {
   week: number;
   stageName: string;
@@ -139,6 +177,7 @@ export function todayIsoDate(): string {
 }
 
 export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
+  chicks: 'Chicks',
   feed: 'Feeds',
   vaccine: 'Vaccines',
   medicine: 'Medicines',
@@ -146,10 +185,11 @@ export const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
 };
 
 export const CATEGORY_HINTS: Record<ExpenseCategory, string> = {
+  chicks: 'Day-old chicks, pullets, flock purchase',
   feed: 'Starter mash, growers mash, layers mash, sacks',
   vaccine: 'Newcastle, Gumboro, Fowl Typhoid, Wing injection',
   medicine: 'Vitamins, glucose, antibiotics, dewormers',
-  extra: 'Chicks cost, charcoal/jiko, sawdust, drinkers, transport',
+  extra: 'Charcoal/jiko, transport, sawdust, drinkers, miscellaneous',
 };
 
 export interface SeedExpenseItem {
@@ -183,6 +223,60 @@ export interface SeedVaccineItem {
 export const DEFAULT_SEED_EXPENSES: SeedExpenseItem[] = [
   {
     category: 'feed',
+    title: 'Chick Mash Starter',
+    amountKes: 8600,
+    quantityLabel: '2 sacks',
+    date: '2026-12-08',
+    notes: 'Third feed batch (2 sacks, ~2 weeks)',
+    needsCostReview: false,
+  },
+  {
+    category: 'vaccine',
+    title: '4th Vaccine — Newcastle Booster (Lasota)',
+    amountKes: 550,
+    quantityLabel: '300 chicks dose',
+    date: '2026-12-02',
+    notes: 'Fourth Kenyan layer vaccine',
+    needsCostReview: false,
+  },
+  {
+    category: 'vaccine',
+    title: '3rd Vaccine — Gumboro (2nd Dose)',
+    amountKes: 450,
+    quantityLabel: '300 chicks dose',
+    date: '2026-11-24',
+    notes: 'Third Kenyan layer vaccine',
+    needsCostReview: false,
+  },
+  {
+    category: 'feed',
+    title: 'Chick Mash Starter (2 Sacks)',
+    amountKes: 8600,
+    quantityLabel: '2 sacks',
+    date: '2026-11-18',
+    notes: 'Second feed batch',
+    needsCostReview: false,
+  },
+  {
+    category: 'vaccine',
+    title: '2nd Vaccine — Gumboro (1st Dose)',
+    amountKes: 500,
+    quantityLabel: '300 chicks dose',
+    date: '2026-11-16',
+    notes: 'Second Kenyan layer vaccine',
+    needsCostReview: false,
+  },
+  {
+    category: 'vaccine',
+    title: '1st Vaccine — Newcastle + IB',
+    amountKes: 400,
+    quantityLabel: '300 chicks dose',
+    date: '2026-11-06',
+    notes: 'First Kenyan layer vaccine',
+    needsCostReview: false,
+  },
+  {
+    category: 'feed',
     title: 'Chick Mash Starter (1st Batch)',
     amountKes: 4300,
     quantityLabel: '70 kg (1 sack)',
@@ -191,57 +285,39 @@ export const DEFAULT_SEED_EXPENSES: SeedExpenseItem[] = [
     needsCostReview: false,
   },
   {
-    category: 'feed',
-    title: 'Chick Mash Starter (2 Sacks)',
-    amountKes: 4600,
-    quantityLabel: '2 sacks',
-    date: '2026-11-18',
-    notes: 'Second feed batch',
+    category: 'medicine',
+    title: 'Multivitamin / Glucose',
+    amountKes: 800,
+    quantityLabel: '1 pack',
+    date: '2026-11-04',
+    notes: 'Arrival chick stress & energy support',
     needsCostReview: false,
   },
   {
-    category: 'feed',
-    title: 'Chick Mash Feed (2 Sacks, ~2 weeks)',
-    amountKes: 0,
-    quantityLabel: '2 sacks',
-    date: '2026-12-08',
-    notes: 'Tap Edit to enter exact KES paid for these 2 sacks',
-    needsCostReview: true,
-  },
-  {
-    category: 'vaccine',
-    title: '1st Vaccine — Newcastle + IB',
-    amountKes: 500,
-    quantityLabel: '300 chicks dose',
-    date: '2026-11-06',
-    notes: 'First Kenyan layer vaccine',
+    category: 'extra',
+    title: 'Charcoal',
+    amountKes: 3000,
+    quantityLabel: '1',
+    date: '2026-11-04',
+    notes: 'Brooder heating charcoal',
     needsCostReview: false,
   },
   {
-    category: 'vaccine',
-    title: '2nd Vaccine — Gumboro (1st Dose)',
-    amountKes: 550,
-    quantityLabel: '300 chicks dose',
-    date: '2026-11-16',
-    notes: 'Second Kenyan layer vaccine',
+    category: 'chicks',
+    title: '300 Layer Chicks',
+    amountKes: 48000,
+    quantityLabel: '300 chicks',
+    date: '2026-11-04',
+    notes: 'Day-old commercial layer chicks cost',
     needsCostReview: false,
   },
   {
-    category: 'vaccine',
-    title: '3rd Vaccine — Gumboro (2nd Dose)',
-    amountKes: 550,
-    quantityLabel: '300 chicks dose',
-    date: '2026-11-24',
-    notes: 'Third Kenyan layer vaccine',
-    needsCostReview: false,
-  },
-  {
-    category: 'vaccine',
-    title: '4th Vaccine — Newcastle Booster (Lasota)',
-    amountKes: 350,
-    quantityLabel: '300 chicks dose',
-    date: '2026-12-02',
-    notes: 'Fourth Kenyan layer vaccine',
+    category: 'extra',
+    title: 'Transport & Miscellaneous',
+    amountKes: 2000,
+    quantityLabel: '1',
+    date: '2026-11-04',
+    notes: 'Transport and miscellaneous setup expenses',
     needsCostReview: false,
   },
 ];
@@ -266,7 +342,7 @@ export const DEFAULT_SEED_VACCINES: SeedVaccineItem[] = [
     stageLabel: 'Week 1 (Done)',
     scheduledDate: '2026-11-06',
     status: 'completed',
-    costKes: 500,
+    costKes: 400,
     method: 'Eye drop / Drinking water',
     completedDate: '2026-11-06',
     notes: 'First vaccine completed',
@@ -277,7 +353,7 @@ export const DEFAULT_SEED_VACCINES: SeedVaccineItem[] = [
     stageLabel: 'Week 2 (Done)',
     scheduledDate: '2026-11-16',
     status: 'completed',
-    costKes: 550,
+    costKes: 500,
     method: 'Drinking water',
     completedDate: '2026-11-16',
     notes: 'Second vaccine completed',
@@ -288,7 +364,7 @@ export const DEFAULT_SEED_VACCINES: SeedVaccineItem[] = [
     stageLabel: 'Week 3 (Done)',
     scheduledDate: '2026-11-24',
     status: 'completed',
-    costKes: 550,
+    costKes: 450,
     method: 'Drinking water',
     completedDate: '2026-11-24',
     notes: 'Third vaccine completed',
@@ -299,7 +375,7 @@ export const DEFAULT_SEED_VACCINES: SeedVaccineItem[] = [
     stageLabel: 'Week 4 (Done)',
     scheduledDate: '2026-12-02',
     status: 'completed',
-    costKes: 350,
+    costKes: 550,
     method: 'Drinking water',
     completedDate: '2026-12-02',
     notes: 'Fourth vaccine completed',

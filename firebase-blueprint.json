@@ -36,7 +36,7 @@
       "description": "Categorized poultry farm cost in KES.",
       "type": "object",
       "properties": {
-        "category": { "type": "string", "enum": ["feed", "vaccine", "medicine", "extra"] },
+        "category": { "type": "string", "enum": ["chicks", "feed", "vaccine", "medicine", "extra"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "amountKes": { "type": "number" },
         "quantityLabel": { "type": "string", "maxLength": 60 },
@@ -143,7 +143,7 @@
     },
     "/farms/{farmId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },
-      "description": "Farm expense entries categorized by feed, vaccine, medicine, or extra."
+      "description": "Farm expense entries categorized by chicks, feed, vaccine, medicine, or extra."
     },
     "/farms/{farmId}/mortalityLogs/{logId}": {
       "schema": { "$ref": "#/entities/MortalityLog" },
