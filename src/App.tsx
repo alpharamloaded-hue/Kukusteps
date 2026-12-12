@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { Settings } from 'lucide-react';
+import { Plus, Settings } from 'lucide-react';
 import {
   AppTab,
   EggLogDoc,
@@ -487,7 +487,7 @@ function KukuTrackShell() {
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-10">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-32 md:pb-14">
         {activeTab === 'home' && (
           <HomeTab
             farm={farm}
@@ -590,11 +590,28 @@ function KukuTrackShell() {
         </div>
       </nav>
 
+      {/* Floating Add Feed Action Button (WhatsApp-style bottom-right FAB) */}
+      <button
+        type="button"
+        onClick={() => setExpenseSheet({ open: true, editing: null, defaultCategory: 'feed' })}
+        aria-label="Add Feed"
+        title="Add Feed"
+        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-30 h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#14532D] hover:bg-[#0E3D20] active:scale-95 border-2 border-[#FDE68A]/70 text-white shadow-[0_8px_24px_rgba(15,26,18,0.28)] flex items-center justify-center transition-all"
+      >
+        <FeedSackIcon className="w-8 h-8 sm:w-9 sm:h-9" />
+        <span
+          className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-[#FBBF24] border-2 border-[#14532D] text-[#0F1A12] flex items-center justify-center shadow-xs"
+          aria-hidden="true"
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[3]" />
+        </span>
+      </button>
+
       {/* Toast Notification */}
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#0A140C] border-2 border-[#14532D] text-white px-4 py-2.5 text-sm font-bold shadow-lg whitespace-nowrap"
+          className="fixed bottom-36 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#0A140C] border-2 border-[#14532D] text-white px-4 py-2.5 text-sm font-bold shadow-lg whitespace-nowrap"
         >
           {toastMsg}
         </div>
