@@ -414,3 +414,93 @@ export const DEFAULT_SEED_VACCINES: SeedVaccineItem[] = [
     notes: 'Prepare birds before egg laying begins at Week 18',
   },
 ];
+
+function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + days));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function generateLayerVaccinesForArrival(arrivalDate: string): SeedVaccineItem[] {
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(arrivalDate) ? arrivalDate : todayIsoDate();
+  const blueprint: Array<{
+    orderIndex: number;
+    dayOffset: number;
+    name: string;
+    stageLabel: string;
+    method: string;
+    notes: string;
+  }> = [
+    {
+      orderIndex: 1,
+      dayOffset: 2,
+      name: '1st Vaccine: Newcastle + IB',
+      stageLabel: 'Week 1',
+      method: 'Eye drop / Drinking water',
+      notes: 'First Kenyan commercial layer vaccine (Day 2–7)',
+    },
+    {
+      orderIndex: 2,
+      dayOffset: 12,
+      name: '2nd Vaccine: Gumboro (1st Dose)',
+      stageLabel: 'Week 2',
+      method: 'Drinking water',
+      notes: 'First Gumboro IBD protection dose',
+    },
+    {
+      orderIndex: 3,
+      dayOffset: 20,
+      name: '3rd Vaccine: Gumboro (2nd Booster)',
+      stageLabel: 'Week 3',
+      method: 'Drinking water',
+      notes: 'Second Gumboro booster dose',
+    },
+    {
+      orderIndex: 4,
+      dayOffset: 28,
+      name: '4th Vaccine: Newcastle Booster (Lasota)',
+      stageLabel: 'Week 4',
+      method: 'Drinking water',
+      notes: 'Lasota booster dose',
+    },
+    {
+      orderIndex: 5,
+      dayOffset: 48,
+      name: '5th Vaccine: Fowl Typhoid',
+      stageLabel: 'Week 7',
+      method: 'Intramuscular injection',
+      notes: 'Scheduled around Week 7 before wing injection',
+    },
+    {
+      orderIndex: 6,
+      dayOffset: 62,
+      name: '6th Vaccine: Fowl Pox (Wing Injection)',
+      stageLabel: 'Week 8–9',
+      method: 'Wing-web stab injection',
+      notes: 'Wing-web stab vaccination',
+    },
+    {
+      orderIndex: 7,
+      dayOffset: 112,
+      name: '7th Milestone: Deworming + Pre-Lay Booster',
+      stageLabel: 'Week 16 (Before Laying)',
+      method: 'Drinking water + injection',
+      notes: 'Prepare birds before egg laying begins at Week 18',
+    },
+  ];
+
+  return blueprint.map((item) => ({
+    orderIndex: item.orderIndex,
+    name: item.name,
+    stageLabel: item.stageLabel,
+    scheduledDate: addDaysIso(safeDate, item.dayOffset),
+    status: 'upcoming',
+    costKes: 0,
+    method: item.method,
+    completedDate: '',
+    notes: item.notes,
+  }));
+}

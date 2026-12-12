@@ -25,6 +25,7 @@ import {
   DEFAULT_SEED_EXPENSES,
   DEFAULT_SEED_MORTALITY,
   DEFAULT_SEED_VACCINES,
+  generateLayerVaccinesForArrival,
 } from './poultryStandards';
 
 function clampString(val: string, max: number): string {
@@ -44,15 +45,22 @@ export async function createFarmWithSeed(params: {
   currentLiveChicks: number;
   trayPriceKes: number;
   seedWithNov4Flock: boolean;
+  chicksCostKes?: number;
+  existingFarmIds?: string[];
 }): Promise<string> {
   const user = auth.currentUser;
   if (!user) throw new Error('Please sign in with Google first.');
 
   const safeName = clampString(params.farmName, SCHEMA_LIMITS.farmNameMax);
-  if (!safeName) throw new Error('Farm name is required.');
+  if (!safeName) throw new Error('Flock or farm name is required.');
   if (params.pin.trim().length < 4) throw new Error('Secret PIN must be at least 4 characters.');
 
   const farmId = await deriveFarmId(safeName, params.pin);
+  if (params.existingFarmIds && params.existingFarmIds.includes(farmId)) {
+    throw new Error(
+      'You already have a flock with that exact name and PIN. Choose a different flock name (for example, Batch 2).'
+    );
+  }
   const farmRef = doc(db, 'farms', farmId);
 
   const safeInitial = Math.max(1, Math.min(50000, Math.round(params.initialChicks)));
@@ -60,7 +68,7 @@ export async function createFarmWithSeed(params: {
   const safeTrayPrice = Math.max(0, Math.min(5000, Number(params.trayPriceKes) || 0));
   const safeArrival = SCHEMA_LIMITS.datePattern.test(params.arrivalDate)
     ? params.arrivalDate
-    : '2026-11-04';
+    : new Date().toISOString().slice(0, 10);
 
   try {
     await setDoc(farmRef, {
@@ -132,6 +140,50 @@ export async function createFarmWithSeed(params: {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/seed`);
+    }
+  } else {
+    const batch = writeBatch(db);
+    const safeChicksCost = Math.max(0, Math.min(10000000, Number(params.chicksCostKes) || 0));
+
+    if (safeChicksCost > 0) {
+      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
+      batch.set(expRef, {
+        category: 'chicks',
+        title: clampString(`${safeInitial} Layer Chicks`, SCHEMA_LIMITS.titleMax),
+        amountKes: safeChicksCost,
+        quantityLabel: clampString(`${safeInitial} chicks`, SCHEMA_LIMITS.quantityLabelMax),
+        date: safeArrival,
+        notes: clampString(`Initial purchase of ${safeInitial} layer chicks`, SCHEMA_LIMITS.notesMax),
+        needsCostReview: false,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const flockVaccines = generateLayerVaccinesForArrival(safeArrival);
+    for (const vax of flockVaccines) {
+      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${vax.orderIndex}`);
+      batch.set(vaxRef, {
+        orderIndex: vax.orderIndex,
+        name: clampString(vax.name, SCHEMA_LIMITS.titleMax),
+        stageLabel: clampString(vax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
+        scheduledDate: vax.scheduledDate,
+        status: vax.status,
+        costKes: vax.costKes,
+        method: clampString(vax.method, SCHEMA_LIMITS.methodMax),
+        completedDate: vax.completedDate,
+        notes: clampString(vax.notes, SCHEMA_LIMITS.notesMax),
+        createdByUid: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/flockInit`);
     }
   }
 

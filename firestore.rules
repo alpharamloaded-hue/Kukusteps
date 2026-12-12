@@ -148,7 +148,7 @@ service cloud.firestore {
 
     // /farms/{farmId}
     match /farms/{farmId} {
-      allow list: if false;
+      allow list: if isVerified() && isFarmMemberDoc(existing());
       allow get: if isVerified() && isValidId(farmId) && isFarmMemberDoc(existing());
       allow create: if isVerified()
         && isValidId(farmId)

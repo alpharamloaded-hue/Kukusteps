@@ -28,26 +28,26 @@ const renderCategoryIcon = (cat: ExpenseCategory, sizeClass = 'w-6 h-6') => {
 
 const CATEGORY_HEX: Record<ExpenseCategory, string> = {
   feed: '#D97706',
-  vaccine: '#16A34A',
-  medicine: '#DC2626',
-  extra: '#0D9488',
-  chicks: '#2563EB',
+  vaccine: '#15803D',
+  medicine: '#B91C1C',
+  extra: '#0F766E',
+  chicks: '#1D4ED8',
 };
 
 const CATEGORY_BAR_CLASS: Record<ExpenseCategory, string> = {
   feed: 'bg-[#D97706]',
-  vaccine: 'bg-[#16A34A]',
-  medicine: 'bg-[#DC2626]',
-  extra: 'bg-[#0D9488]',
-  chicks: 'bg-[#2563EB]',
+  vaccine: 'bg-[#15803D]',
+  medicine: 'bg-[#B91C1C]',
+  extra: 'bg-[#0F766E]',
+  chicks: 'bg-[#1D4ED8]',
 };
 
 const CATEGORY_ICON_BG: Record<ExpenseCategory, string> = {
-  chicks: 'bg-[#FEF08A] border-[#CA8A04]',
-  feed: 'bg-[#FEF3C7] border-[#D97706]',
-  vaccine: 'bg-[#DCFCE7] border-[#16A34A]',
-  medicine: 'bg-[#FFE4E6] border-[#E11D48]',
-  extra: 'bg-[#CCFBF1] border-[#0D9488]',
+  chicks: 'bg-[#FEF9E7] border-[#E5DEC9]',
+  feed: 'bg-[#FFFBF0] border-[#E5DEC9]',
+  vaccine: 'bg-[#F2F7F3] border-[#D0DDD2]',
+  medicine: 'bg-[#FDF4F4] border-[#EAD3D3]',
+  extra: 'bg-[#F2F7F7] border-[#CFE0DF]',
 };
 
 const CATEGORY_DISPLAY_ORDER: ExpenseCategory[] = ['feed', 'vaccine', 'medicine', 'extra', 'chicks'];
@@ -228,13 +228,13 @@ export const CostsTab: React.FC<CostsTabProps> = ({
       {/* Main 2-Column Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Color Bar + Category Breakdown with Percentages */}
-        <section className="lg:col-span-7 bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-5 shadow-xs">
+        <section className="lg:col-span-7 bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-5">
           <div>
-            <p className="text-base font-bold text-[#2F4133]">Total money spent</p>
-            <p className="text-[42px] sm:text-5xl font-extrabold font-figures text-[#0A140C] leading-none tracking-tight mt-1.5">
+            <p className="text-base font-bold text-[#425446]">Total money spent</p>
+            <p className="text-[42px] sm:text-5xl font-extrabold font-figures text-[#0F1A12] leading-none tracking-tight mt-1.5">
               {formatKes(totals.grand)}
             </p>
-            <p className="text-base font-semibold text-[#2F4133] mt-2 font-figures">
+            <p className="text-base font-semibold text-[#425446] mt-2 font-figures">
               About {formatKes(costPerBird)} per live bird · {expenses.length}{' '}
               {expenses.length === 1 ? 'record' : 'records'}
             </p>
@@ -243,7 +243,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
           {/* Color-Coded Stacked Proportion Bar */}
           <div className="space-y-1.5">
             <div
-              className="h-4 w-full rounded-full bg-[#E3EAE4] border border-[#B7C4B8] overflow-hidden flex gap-0.5"
+              className="h-4 w-full rounded-full bg-[#E9EFE8] border border-[#D0DDD2] overflow-hidden flex gap-0.5"
               aria-hidden="true"
             >
               {totals.grand > 0 ? (
@@ -262,13 +262,13 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                 <div className="h-full w-full bg-[#DCE4DD]" />
               )}
             </div>
-            <p className="text-xs font-semibold text-[#2F4133]">
+            <p className="text-xs font-semibold text-[#425446]">
               Color share of total farm spending
             </p>
           </div>
 
           {/* Detailed Category Breakdown Rows (Chicks at the bottom & non-addable) */}
-          <div className="divide-y divide-[#C9D3CA]">
+          <div className="divide-y divide-[#E4EBE4]">
             {CATEGORY_DISPLAY_ORDER.map((cat) => {
               const amount = totals.map[cat];
               const pct = totals.grand > 0 ? Math.round((amount / totals.grand) * 100) : 0;
@@ -385,16 +385,16 @@ export const CostsTab: React.FC<CostsTabProps> = ({
         {/* Right: Cost Share Donut Chart + Ongoing vs Flock Split */}
         <div className="lg:col-span-5 space-y-5">
           {/* Interactive Ring / Donut Chart */}
-          <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold font-display text-[#0A140C]">
+              <h2 className="text-lg font-bold font-display text-[#0F1A12]">
                 Spending Share Chart
               </h2>
               {selectedChartCat && (
                 <button
                   type="button"
                   onClick={() => setSelectedChartCat(null)}
-                  className="min-h-[36px] px-3 rounded-lg bg-[#E3EAE4] text-xs font-bold text-[#14532D] hover:bg-[#D3DDD4]"
+                  className="min-h-[36px] px-3 rounded-lg bg-[#E9EFE8] text-xs font-bold text-[#14532D] hover:bg-[#DCE5DB]"
                 >
                   Show All
                 </button>
@@ -485,26 +485,26 @@ export const CostsTab: React.FC<CostsTabProps> = ({
           </section>
 
           {/* Flock Purchase vs Ongoing Care */}
-          <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-3 shadow-xs">
-            <h2 className="text-lg font-bold font-display text-[#0A140C]">
+          <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-3">
+            <h2 className="text-lg font-bold font-display text-[#0F1A12]">
               Flock Cost vs Care Cost
             </h2>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-gradient-to-br from-[#ECFDF5] to-[#D1FAE5] border-2 border-[#16A34A] p-4">
+              <div className="rounded-2xl bg-[#F2F7F3] border border-[#C6DBC9] p-4">
                 <p className="text-sm font-bold text-[#14532D]">Ongoing care</p>
-                <p className="text-2xl font-extrabold font-figures text-[#14532D] mt-1">
+                <p className="text-2xl font-extrabold font-figures text-[#0F1A12] mt-1">
                   {formatKes(totals.ongoing)}
                 </p>
                 <p className="text-xs sm:text-sm font-bold text-[#14532D] mt-1 font-figures">
                   {formatKes(ongoingPerBird)} / bird
                 </p>
               </div>
-              <div className="rounded-2xl bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE] border-2 border-[#2563EB] p-4">
-                <p className="text-sm font-bold text-[#1E40AF]">Chicks bought</p>
-                <p className="text-2xl font-extrabold font-figures text-[#1E3A8A] mt-1">
+              <div className="rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4">
+                <p className="text-sm font-bold text-[#075985]">Chicks bought</p>
+                <p className="text-2xl font-extrabold font-figures text-[#0F1A12] mt-1">
                   {formatKes(totals.map.chicks)}
                 </p>
-                <p className="text-xs sm:text-sm font-bold text-[#1E40AF] mt-1 font-figures">
+                <p className="text-xs sm:text-sm font-bold text-[#075985] mt-1 font-figures">
                   {totals.grand > 0
                     ? `${Math.round((totals.map.chicks / totals.grand) * 100)}% of total`
                     : '0% of total'}
@@ -517,8 +517,8 @@ export const CostsTab: React.FC<CostsTabProps> = ({
 
       {/* Monthly Spending Chart */}
       {monthlySpend.items.length > 0 && (
-        <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
-          <h2 className="text-xl font-bold font-display text-[#0A140C]">
+        <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+          <h2 className="text-xl font-bold font-display text-[#0F1A12]">
             Monthly Spending Summary
           </h2>
           <div className="space-y-3">
@@ -527,16 +527,13 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                 monthlySpend.maxVal > 0
                   ? Math.max(6, Math.round((month.total / monthlySpend.maxVal) * 100))
                   : 0;
-              const barColor =
-                idx % 2 === 0
-                  ? 'bg-gradient-to-r from-[#15803D] to-[#22C55E]'
-                  : 'bg-gradient-to-r from-[#D97706] to-[#FBBF24]';
+              const barColor = idx % 2 === 0 ? 'bg-[#15803D]' : 'bg-[#D97706]';
               return (
                 <div key={month.key} className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-base font-bold text-[#0A140C]">
+                    <span className="text-base font-bold text-[#0F1A12]">
                       {month.label}
-                      <span className="ml-2 text-sm font-medium text-[#2F4133] font-figures">
+                      <span className="ml-2 text-sm font-medium text-[#425446] font-figures">
                         ({month.count} {month.count === 1 ? 'item' : 'items'})
                       </span>
                     </span>
@@ -544,7 +541,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                       {formatKes(month.total)}
                     </span>
                   </div>
-                  <div className="h-4 w-full rounded-full bg-[#EEF2EE] border border-[#C9D3CA] overflow-hidden">
+                  <div className="h-4 w-full rounded-full bg-[#E9EFE8] border border-[#D0DDD2] overflow-hidden">
                     <div
                       className={`h-full rounded-full ${barColor}`}
                       style={{ width: `${widthPct}%` }}
@@ -558,9 +555,9 @@ export const CostsTab: React.FC<CostsTabProps> = ({
       )}
 
       {/* Full Cost & Loss Records List */}
-      <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-xl font-bold font-display text-[#0A140C]">
+          <h2 className="text-xl font-bold font-display text-[#0F1A12]">
             All Cost &amp; Loss Records
           </h2>
 
@@ -682,7 +679,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className={`h-12 w-12 rounded-xl border-2 flex items-center justify-center shrink-0 ${
+                    className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${
                       CATEGORY_ICON_BG[exp.category]
                     }`}
                   >

@@ -7,16 +7,24 @@ import { HenLogoIcon } from './ChickenIcons';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   blockNegativeKeys,
+  formatDateShort,
   formatInputWithCommas,
+  getFlockAgeAndStage,
   parseCommaNumber,
 } from '../lib/poultryStandards';
+import { FarmDoc } from '../types';
 
 interface AuthFarmGateProps {
   user: User | null;
+  userFlocks?: FarmDoc[];
   onFarmConnected: (farmId: string) => void;
 }
 
-export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnected }) => {
+export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
+  user,
+  userFlocks = [],
+  onFarmConnected,
+}) => {
   const [mode, setMode] = useState<'create' | 'join'>('create');
   const [farmName, setFarmName] = useState('KukuTrack Farm');
   const [pin, setPin] = useState('');
@@ -76,6 +84,7 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
           currentLiveChicks: parsedLive,
           trayPriceKes: parsedTrayPrice,
           seedWithNov4Flock: seedNov4,
+          existingFarmIds: userFlocks.map((f) => f.id),
         });
         onFarmConnected(farmId);
       } else {
@@ -90,20 +99,20 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
   };
 
   return (
-    <div className="min-h-screen bg-[#EEF2EE] text-[#0A140C] flex flex-col justify-center px-4 py-8">
+    <div className="min-h-screen bg-[#F4F6F3] text-[#0F1A12] flex flex-col justify-center px-4 py-8">
       <div className="max-w-lg w-full mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <HenLogoIcon className="w-12 h-12 shrink-0" />
             <div>
-              <h1 className="text-2xl font-bold font-display text-[#0A140C]">KukuTrack</h1>
-              <p className="text-sm font-semibold text-[#2F4133]">Simple Poultry Records &amp; Costs</p>
+              <h1 className="text-2xl font-bold font-display text-[#0F1A12]">KukuTrack</h1>
+              <p className="text-sm font-semibold text-[#425446]">Simple Poultry Records &amp; Costs</p>
             </div>
           </div>
           <PWAInstallButton variant="compact" />
         </div>
 
-        <div className="bg-white border-2 border-[#B7C4B8] rounded-2xl p-6 space-y-6 shadow-sm">
+        <div className="bg-white border border-[#D0DDD2] rounded-3xl p-6 space-y-6 shadow-xs">
           {!user ? (
             <div className="space-y-5">
               <div className="space-y-2">
@@ -134,21 +143,55 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({ user, onFarmConnecte
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#C9D3CA]">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E4EBE4]">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#2F4133]">Signed in as</p>
-                  <p className="text-sm font-bold text-[#0A140C] truncate">
+                  <p className="text-xs font-semibold text-[#425446]">Signed in as</p>
+                  <p className="text-sm font-bold text-[#0F1A12] truncate">
                     {user.email || user.displayName}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => signOutUser()}
-                  className="min-h-[44px] px-3 py-2 text-sm font-bold text-[#14532D] border border-[#B7C4B8] bg-[#EEF2EE] rounded-xl hover:bg-[#E3EAE4] transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3 py-2 text-sm font-bold text-[#14532D] border border-[#D0DDD2] bg-[#F4F7F4] rounded-xl hover:bg-[#E9EFE8] transition-colors whitespace-nowrap shrink-0"
                 >
                   Change Account
                 </button>
               </div>
+
+              {userFlocks.length > 0 && (
+                <div className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] p-3.5 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#14532D]">
+                    Your Saved Flocks
+                  </p>
+                  <div className="space-y-2">
+                    {userFlocks.map((flock) => {
+                      const age = getFlockAgeAndStage(flock.arrivalDate, flock.currentLiveChicks);
+                      return (
+                        <button
+                          key={flock.id}
+                          type="button"
+                          onClick={() => onFarmConnected(flock.id)}
+                          className="w-full text-left rounded-xl bg-white border border-[#D0DDD2] hover:border-[#14532D] p-3 flex items-center justify-between gap-3 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-base font-bold text-[#0F1A12] truncate">
+                              {flock.name}
+                            </p>
+                            <p className="text-xs font-semibold text-[#425446] font-figures">
+                              {flock.currentLiveChicks} birds · {age.completedWeeks} wks{' '}
+                              {age.remainderDays}d · {formatDateShort(flock.arrivalDate)}
+                            </p>
+                          </div>
+                          <span className="text-xs font-extrabold text-[#14532D] shrink-0">
+                            Open →
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#E3EAE4] border border-[#B7C4B8] rounded-xl">
                 <button

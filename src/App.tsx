@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, query } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { Settings } from 'lucide-react';
 import {
   AppTab,
@@ -59,6 +59,7 @@ function KukuTrackShell() {
   });
 
   const [farm, setFarm] = useState<FarmDoc | null>(null);
+  const [userFlocks, setUserFlocks] = useState<FarmDoc[]>([]);
   const [expenses, setExpenses] = useState<ExpenseDoc[]>([]);
   const [mortalityLogs, setMortalityLogs] = useState<MortalityLogDoc[]>([]);
   const [vaccines, setVaccines] = useState<VaccineDoc[]>([]);
@@ -103,10 +104,47 @@ function KukuTrackShell() {
       setAuthReady(true);
       if (!nextUser) {
         setFarm(null);
+        setUserFlocks([]);
       }
     });
     return unsub;
   }, []);
+
+  // Real-time list of all flocks the signed-in farmer belongs to (bounded to 25)
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const flocksQ = query(
+      collection(db, 'farms'),
+      where('memberUids', 'array-contains', user.uid),
+      limit(25)
+    );
+    const unsubFlocks = onSnapshot(
+      flocksQ,
+      (snap) => {
+        const list: FarmDoc[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            name: String(data.name || 'My Flock'),
+            arrivalDate: String(data.arrivalDate || '2026-11-04'),
+            initialChicks: Number(data.initialChicks || 300),
+            currentLiveChicks: Number(data.currentLiveChicks ?? 285),
+            breed: 'commercial_layers',
+            trayPriceKes: Number(data.trayPriceKes ?? 380),
+            ownerUid: String(data.ownerUid || ''),
+            memberUids: Array.isArray(data.memberUids) ? data.memberUids : [],
+            inviteLocked: Boolean(data.inviteLocked),
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
+          };
+        });
+        list.sort((a, b) => b.arrivalDate.localeCompare(a.arrivalDate));
+        setUserFlocks(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'farms')
+    );
+    return unsubFlocks;
+  }, [authReady, user]);
 
   const handleSelectFarm = (farmId: string) => {
     try {
@@ -350,7 +388,11 @@ function KukuTrackShell() {
     return (
       <>
         <OfflineIndicator />
-        <AuthFarmGate user={user} onFarmConnected={handleSelectFarm} />
+        <AuthFarmGate
+          user={user}
+          userFlocks={userFlocks}
+          onFarmConnected={handleSelectFarm}
+        />
       </>
     );
   }
@@ -385,11 +427,11 @@ function KukuTrackShell() {
     vaccines.reduce((max, v) => Math.max(max, v.orderIndex), 0) + 1;
 
   return (
-    <div className="min-h-screen bg-[#EFF5EA] text-[#0A140C] flex flex-col">
+    <div className="min-h-screen bg-[#F4F6F3] text-[#0F1A12] flex flex-col">
       <OfflineIndicator />
 
-      {/* Top Navigation Bar (Vibrant Emerald Agrarian Gradient) */}
-      <header className="sticky top-0 z-30 h-14 bg-gradient-to-r from-[#14532D] via-[#15803D] to-[#166534] text-white border-b-2 border-[#0E3D20] shadow-sm">
+      {/* Top Navigation Bar (Cohesive Agrarian Forest Green) */}
+      <header className="sticky top-0 z-30 h-14 bg-[#14532D] text-white border-b border-[#0E3D20]">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -500,10 +542,10 @@ function KukuTrackShell() {
         )}
       </main>
 
-      {/* Mobile Bottom Thumb Navigation (High-contrast outdoor bar) */}
+      {/* Mobile Bottom Thumb Navigation (Clean high-contrast outdoor bar) */}
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t-2 border-[#B5C6AE] pb-safe shadow-[0_-2px_10px_rgba(10,20,12,0.06)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#D0DDD2] pb-safe shadow-[0_-2px_10px_rgba(15,26,18,0.05)]"
       >
         <div className="grid grid-cols-5 items-center h-16 px-1">
           {navItems.map((item) => {
@@ -515,12 +557,12 @@ function KukuTrackShell() {
                 onClick={() => switchTab(item.id)}
                 className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
                   active
-                    ? 'text-[#14532D] font-extrabold bg-[#DCFCE7]'
-                    : 'text-[#2F4133] font-semibold hover:bg-[#EFF5EA]'
+                    ? 'text-[#14532D] font-extrabold bg-[#EEF5EF]'
+                    : 'text-[#425446] font-semibold hover:bg-[#F4F6F3]'
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 left-2.5 right-2.5 h-1 rounded-b-full bg-[#16A34A]" />
+                  <span className="absolute top-0 left-3 right-3 h-1 rounded-b-full bg-[#15803D]" />
                 )}
                 <span className={active ? 'transition-transform scale-105' : 'opacity-80'}>
                   {item.icon}
@@ -612,11 +654,18 @@ function KukuTrackShell() {
       {settingsOpen && (
         <SettingsModal
           farm={farm}
+          userFlocks={userFlocks}
           expenses={expenses}
           mortalityLogs={mortalityLogs}
           vaccines={vaccines}
           eggLogs={eggLogs}
           onClose={() => setSettingsOpen(false)}
+          onSelectFlock={(farmId, flockName) => {
+            handleSelectFarm(farmId);
+            setSettingsOpen(false);
+            setActiveTab('home');
+            showToast(`Opened ${flockName}`);
+          }}
           onSwitchFarm={handleSwitchFarm}
           onToast={showToast}
           needsDec10Sync={showDec10Sync}

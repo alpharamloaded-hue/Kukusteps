@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { FileDown, Lock, LogOut, Unlock, Users, X } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  EyeOff,
+  FileDown,
+  Lock,
+  LogOut,
+  Plus,
+  Unlock,
+  Users,
+  X,
+} from 'lucide-react';
 import {
   EggLogDoc,
   ExpenseDoc,
@@ -9,22 +20,27 @@ import {
   VaccineDoc,
 } from '../types';
 import { downloadFarmReportPdf } from '../lib/pdfReport';
-import { updateFarmSettings } from '../lib/farmService';
+import { createFarmWithSeed, updateFarmSettings } from '../lib/farmService';
 import { signOutUser } from '../lib/firebase';
 import {
   blockNegativeKeys,
+  formatDateShort,
   formatInputWithCommas,
+  getFlockAgeAndStage,
   parseCommaNumber,
+  todayIsoDate,
 } from '../lib/poultryStandards';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsModalProps {
   farm: FarmDoc;
+  userFlocks: FarmDoc[];
   expenses: ExpenseDoc[];
   mortalityLogs: MortalityLogDoc[];
   vaccines: VaccineDoc[];
   eggLogs: EggLogDoc[];
   onClose: () => void;
+  onSelectFlock: (farmId: string, flockName: string) => void;
   onSwitchFarm: () => void;
   onToast: (msg: string) => void;
   needsDec10Sync?: boolean;
@@ -33,11 +49,13 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   farm,
+  userFlocks,
   expenses,
   mortalityLogs,
   vaccines,
   eggLogs,
   onClose,
+  onSelectFlock,
   onSwitchFarm,
   onToast,
   needsDec10Sync = false,
@@ -56,6 +74,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Add New Flock Form State
+  const [showAddFlock, setShowAddFlock] = useState(false);
+  const [newFlockName, setNewFlockName] = useState('');
+  const [newFlockArrival, setNewFlockArrival] = useState(todayIsoDate());
+  const [newFlockCount, setNewFlockCount] = useState('300');
+  const [newFlockChickCost, setNewFlockChickCost] = useState('');
+  const [newFlockTrayPrice, setNewFlockTrayPrice] = useState(
+    formatInputWithCommas(String(farm.trayPriceKes || 380), false)
+  );
+  const [newFlockPin, setNewFlockPin] = useState('');
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [newFlockError, setNewFlockError] = useState('');
+
+  const flocksList = userFlocks.some((f) => f.id === farm.id)
+    ? userFlocks
+    : [farm, ...userFlocks];
 
   const handleDownloadPdf = async () => {
     setBusy(true);
@@ -81,6 +116,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         !farm.inviteLocked
           ? 'Farm locked — no new devices can join'
           : 'Farm unlocked — partners can join with Farm Name & PIN'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateFlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewFlockError('');
+
+    const trimmedName = newFlockName.trim();
+    if (!trimmedName) {
+      setNewFlockError('Please enter a name for the new flock (e.g. Batch 2 Layers).');
+      return;
+    }
+    const parsedCount = Math.floor(parseCommaNumber(newFlockCount));
+    if (!parsedCount || parsedCount < 1) {
+      setNewFlockError('Enter how many chicks you bought (at least 1).');
+      return;
+    }
+    if (newFlockPin.trim().length < 4) {
+      setNewFlockError('Enter a Secret PIN (at least 4 characters) for this flock.');
+      return;
+    }
+    const parsedCost = newFlockChickCost.trim()
+      ? Math.max(0, parseCommaNumber(newFlockChickCost) || 0)
+      : 0;
+    const parsedTray = Math.max(0, parseCommaNumber(newFlockTrayPrice) || 380);
+
+    setBusy(true);
+    try {
+      const newFarmId = await createFarmWithSeed({
+        farmName: trimmedName,
+        pin: newFlockPin,
+        arrivalDate: newFlockArrival || todayIsoDate(),
+        initialChicks: parsedCount,
+        currentLiveChicks: parsedCount,
+        trayPriceKes: parsedTray,
+        seedWithNov4Flock: false,
+        chicksCostKes: parsedCost,
+        existingFarmIds: flocksList.map((f) => f.id),
+      });
+      onSelectFlock(newFarmId, trimmedName);
+    } catch (err) {
+      setNewFlockError(
+        err instanceof Error ? err.message : 'Could not create new flock. Please try again.'
       );
     } finally {
       setBusy(false);
@@ -128,16 +209,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl">
-        <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
-        <div className="flex items-center justify-between px-5 py-3.5 border-b-2 border-[#C9D3CA]">
-          <h3 className="text-lg font-bold font-display text-[#0A140C]">
-            Settings &amp; PDF Report
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-[#D0DDD2] max-h-[92dvh] flex flex-col shadow-xl">
+        <div className="w-10 h-1.5 bg-[#D0DDD2] rounded-full mx-auto my-2.5 sm:hidden" />
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E4EBE4]">
+          <h3 className="text-lg font-bold font-display text-[#0F1A12]">
+            Flocks, Settings &amp; PDF
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#2F4133] hover:bg-[#E3EAE4]"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#425446] hover:bg-[#E9EFE8]"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -145,21 +226,221 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 space-y-6 overflow-y-auto">
+          {/* My Flocks & Add New Flock */}
+          <div className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-base font-bold text-[#0F1A12]">
+                  My Flocks ({flocksList.length})
+                </h4>
+                <p className="text-xs sm:text-sm font-medium text-[#425446]">
+                  Switch between batches or add new chicks you buy later.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddFlock((s) => !s);
+                  setNewFlockError('');
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#14532D] text-white font-bold text-sm hover:bg-[#0E3D20] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{showAddFlock ? 'Cancel' : 'Add Flock'}</span>
+              </button>
+            </div>
+
+            {!showAddFlock ? (
+              <div className="space-y-2">
+                {flocksList.map((flock) => {
+                  const isCurrent = flock.id === farm.id;
+                  const age = getFlockAgeAndStage(flock.arrivalDate, flock.currentLiveChicks);
+                  return (
+                    <button
+                      key={flock.id}
+                      type="button"
+                      onClick={() => {
+                        if (!isCurrent) {
+                          onSelectFlock(flock.id, flock.name);
+                        }
+                      }}
+                      className={`w-full text-left rounded-xl p-3.5 border transition-colors flex items-center justify-between gap-3 min-h-[56px] ${
+                        isCurrent
+                          ? 'bg-white border-[#14532D]'
+                          : 'bg-white/75 border-[#D0DDD2] hover:bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-[#0F1A12] truncate">
+                          {flock.name}
+                        </p>
+                        <p className="text-xs sm:text-sm font-semibold text-[#425446] font-figures">
+                          {flock.currentLiveChicks}/{flock.initialChicks} birds · {age.completedWeeks}{' '}
+                          wks {age.remainderDays}d · {formatDateShort(flock.arrivalDate)}
+                        </p>
+                      </div>
+                      {isCurrent ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#14532D] shrink-0">
+                          <Check className="w-4 h-4" />
+                          <span>Active</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs font-bold text-[#14532D] shrink-0">
+                          Open →
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <form
+                onSubmit={handleCreateFlock}
+                className="rounded-xl bg-white border border-[#D0DDD2] p-4 space-y-3"
+              >
+                <div>
+                  <h5 className="text-base font-bold text-[#0F1A12]">
+                    Record New Flock Purchase
+                  </h5>
+                  <p className="text-xs font-medium text-[#425446] mt-0.5">
+                    Creates a separate tracker with its own age, feed targets, egg counter, and
+                    7-step vaccine calendar.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#425446] mb-1">
+                    Flock / Batch Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newFlockName}
+                    onChange={(e) => setNewFlockName(e.target.value)}
+                    placeholder="e.g. Batch 2 — Layer Chicks"
+                    maxLength={SCHEMA_LIMITS.farmNameMax}
+                    className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-medium text-[#0F1A12] focus:outline-none focus:border-[#14532D]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#425446] mb-1">
+                      Arrival Date
+                    </label>
+                    <input
+                      type="date"
+                      value={newFlockArrival}
+                      onChange={(e) => setNewFlockArrival(e.target.value)}
+                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-sm font-medium text-[#0F1A12]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#425446] mb-1">
+                      Chicks Bought
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={newFlockCount}
+                      onKeyDown={blockNegativeKeys}
+                      onChange={(e) =>
+                        setNewFlockCount(formatInputWithCommas(e.target.value, false))
+                      }
+                      placeholder="e.g. 300"
+                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#425446] mb-1">
+                      Chick Cost (KES)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={newFlockChickCost}
+                      onKeyDown={blockNegativeKeys}
+                      onChange={(e) =>
+                        setNewFlockChickCost(formatInputWithCommas(e.target.value, false))
+                      }
+                      placeholder="e.g. 48,000"
+                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#425446] mb-1">
+                      Tray Price (KES)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={newFlockTrayPrice}
+                      onKeyDown={blockNegativeKeys}
+                      onChange={(e) =>
+                        setNewFlockTrayPrice(formatInputWithCommas(e.target.value, false))
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#425446] mb-1">
+                    Secret Sync PIN (for family phones, min 4 characters)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPin ? 'text' : 'password'}
+                      value={newFlockPin}
+                      onChange={(e) => setNewFlockPin(e.target.value)}
+                      placeholder="e.g. 2621"
+                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white pl-3 pr-11 text-base font-bold font-figures text-[#0F1A12] focus:outline-none focus:border-[#14532D]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPin((s) => !s)}
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-[#425446]"
+                      aria-label={showNewPin ? 'Hide PIN' : 'Show PIN'}
+                    >
+                      {showNewPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {newFlockError && (
+                  <p className="text-sm font-bold text-[#B91C1C] bg-[#FDF4F4] border border-[#ECCACA] rounded-xl p-2.5">
+                    {newFlockError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full min-h-[48px] rounded-xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] disabled:opacity-60 transition-colors"
+                >
+                  {busy ? 'Creating Flock...' : 'Save & Open New Flock'}
+                </button>
+              </form>
+            )}
+          </div>
+
           {/* Primary PDF Report Download */}
-          <div className="rounded-2xl bg-[#EEF2EE] border-2 border-[#B7C4B8] p-4 space-y-3">
+          <div className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] p-4 space-y-3">
             <div>
-              <h4 className="text-base font-bold text-[#0A140C]">
+              <h4 className="text-base font-bold text-[#0F1A12]">
                 Comprehensive Farm Report (PDF)
               </h4>
-              <p className="text-sm font-medium text-[#2F4133] mt-0.5">
-                Easy-to-read large print PDF with live chickens, all 4 cost categories, vaccines, and
+              <p className="text-sm font-medium text-[#425446] mt-0.5">
+                Easy-to-read large print PDF with live chickens, all cost categories, vaccines, and
                 egg break-even status.
               </p>
             </div>
             <button
               type="button"
               onClick={handleDownloadPdf}
-              className="w-full min-h-[54px] rounded-xl bg-[#14532D] text-white font-bold text-base px-4 py-3 hover:bg-[#0E3D20] transition-colors flex items-center justify-center gap-2.5 shadow-xs"
+              className="w-full min-h-[54px] rounded-xl bg-[#14532D] text-white font-bold text-base px-4 py-3 hover:bg-[#0E3D20] transition-colors flex items-center justify-center gap-2.5"
             >
               <FileDown className="w-5 h-5 shrink-0" />
               <span>Download Farm Report PDF</span>
@@ -167,11 +448,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {needsDec10Sync && onSyncDec10Costs && (
-            <div className="rounded-2xl bg-[#FEF3C7] border-2 border-[#D97706] p-4 space-y-2.5">
-              <h4 className="text-sm font-extrabold text-[#0A140C]">
+            <div className="rounded-2xl bg-[#FFFBEB] border border-[#E5C98B] p-4 space-y-2.5">
+              <h4 className="text-sm font-extrabold text-[#0F1A12]">
                 Missing Farm Costs Detected
               </h4>
-              <p className="text-xs font-medium text-[#2F4133]">
+              <p className="text-xs font-medium text-[#425446]">
                 Load Chicks (KES 48,000), Transport/Misc (KES 2,000), Feeds (KES 21,500), Vaccines
                 (KES 1,900), Multivitamin (KES 800), and Charcoal (KES 3,000) to match KES 77,200.
               </p>
@@ -195,23 +476,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Install on Phone */}
           <div className="space-y-2">
-            <h4 className="text-sm font-bold text-[#0A140C]">Phone App Installation</h4>
+            <h4 className="text-sm font-bold text-[#0F1A12]">Phone App Installation</h4>
             <PWAInstallButton variant="full" />
           </div>
 
           {/* Family Sync & Security Lock */}
-          <div className="rounded-2xl border-2 border-[#B7C4B8] p-4 space-y-3">
+          <div className="rounded-2xl border border-[#D0DDD2] p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#14532D]" />
-                <h4 className="text-base font-bold text-[#0A140C]">Family Sync &amp; Security</h4>
+                <h4 className="text-base font-bold text-[#0F1A12]">Family Sync &amp; Security</h4>
               </div>
-              <span className="text-sm font-bold font-figures text-[#2F4133]">
+              <span className="text-sm font-bold font-figures text-[#425446]">
                 {farm.memberUids.length} / 5 connected
               </span>
             </div>
 
-            <p className="text-sm font-medium text-[#2F4133]">
+            <p className="text-sm font-medium text-[#425446]">
               To sync another phone (e.g., a family member or farm manager): open KukuTrack on
               their phone, sign in with Google, tap <strong>Join Existing Farm</strong>, and enter{' '}
               <strong>{farm.name}</strong> + your Secret PIN.
@@ -221,10 +502,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               disabled={busy}
               onClick={handleToggleLock}
-              className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border-2 transition-colors flex items-center justify-center gap-2 ${
+              className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border transition-colors flex items-center justify-center gap-2 ${
                 farm.inviteLocked
-                  ? 'bg-[#FEF3C7] border-[#D97706] text-[#92400E]'
-                  : 'bg-[#EEF2EE] border-[#B7C4B8] text-[#0A140C] hover:bg-[#E3EAE4]'
+                  ? 'bg-[#FFFBEB] border-[#E5C98B] text-[#92400E]'
+                  : 'bg-[#F4F7F4] border-[#D0DDD2] text-[#0F1A12] hover:bg-[#E9EFE8]'
               }`}
             >
               {farm.inviteLocked ? (
@@ -242,33 +523,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Flock Details Form */}
-          <form onSubmit={handleSaveDetails} className="space-y-3 border-t-2 border-[#C9D3CA] pt-4">
-            <h4 className="text-base font-bold text-[#0A140C]">Edit Flock Details</h4>
+          <form onSubmit={handleSaveDetails} className="space-y-3 border-t border-[#E4EBE4] pt-4">
+            <h4 className="text-base font-bold text-[#0F1A12]">Edit Current Flock Details</h4>
             <div>
-              <label className="block text-xs font-bold text-[#2F4133] mb-1">Farm Name</label>
+              <label className="block text-xs font-bold text-[#425446] mb-1">Flock / Farm Name</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={SCHEMA_LIMITS.farmNameMax}
-                className="w-full min-h-[44px] rounded-xl border-2 border-[#8FA392] bg-white px-3 text-base font-medium text-[#0A140C] focus:outline-none focus:border-[#14532D]"
+                className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-medium text-[#0F1A12] focus:outline-none focus:border-[#14532D]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                <label className="block text-xs font-bold text-[#425446] mb-1">
                   Arrival Date
                 </label>
                 <input
                   type="date"
                   value={arrivalDate}
                   onChange={(e) => setArrivalDate(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border-2 border-[#8FA392] bg-white px-3 text-sm font-medium text-[#0A140C]"
+                  className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-sm font-medium text-[#0F1A12]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                <label className="block text-xs font-bold text-[#425446] mb-1">
                   Egg Tray Price (KES)
                 </label>
                 <input
@@ -277,14 +558,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={trayPrice}
                   onKeyDown={blockNegativeKeys}
                   onChange={(e) => setTrayPrice(formatInputWithCommas(e.target.value, false))}
-                  className="w-full min-h-[44px] rounded-xl border-2 border-[#8FA392] bg-white px-3 text-base font-bold font-figures text-[#0A140C]"
+                  className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                <label className="block text-xs font-bold text-[#425446] mb-1">
                   Initial Chicks
                 </label>
                 <input
@@ -293,11 +574,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={initialChicks}
                   onKeyDown={blockNegativeKeys}
                   onChange={(e) => setInitialChicks(formatInputWithCommas(e.target.value, false))}
-                  className="w-full min-h-[44px] rounded-xl border-2 border-[#8FA392] bg-white px-3 text-base font-bold font-figures text-[#0A140C]"
+                  className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                <label className="block text-xs font-bold text-[#425446] mb-1">
                   Live Birds Now
                 </label>
                 <input
@@ -306,13 +587,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={liveChicks}
                   onKeyDown={blockNegativeKeys}
                   onChange={(e) => setLiveChicks(formatInputWithCommas(e.target.value, false))}
-                  className="w-full min-h-[44px] rounded-xl border-2 border-[#8FA392] bg-white px-3 text-base font-bold font-figures text-[#0A140C]"
+                  className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white px-3 text-base font-bold font-figures text-[#0F1A12]"
                 />
               </div>
             </div>
 
             {formError && (
-              <p className="text-sm font-bold text-[#B91C1C] bg-[#FEF2F2] border-2 border-[#DC2626] rounded-xl p-3">
+              <p className="text-sm font-bold text-[#B91C1C] bg-[#FDF4F4] border border-[#ECCACA] rounded-xl p-3">
                 {formError}
               </p>
             )}
@@ -320,33 +601,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] rounded-xl border-2 border-[#14532D] bg-[#E3EAE4] text-[#14532D] font-bold hover:bg-[#14532D] hover:text-white transition-colors"
+              className="w-full min-h-[48px] rounded-xl border border-[#14532D] bg-[#F2F7F3] text-[#14532D] font-bold hover:bg-[#14532D] hover:text-white transition-colors"
             >
               Save Flock Changes
             </button>
           </form>
 
           {/* Switch Farm / Sign Out */}
-          <div className="grid grid-cols-2 gap-3 pt-2 border-t-2 border-[#C9D3CA]">
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E4EBE4]">
             <button
               type="button"
               onClick={onSwitchFarm}
-              className="min-h-[48px] rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] text-sm font-bold text-[#0A140C] hover:bg-[#E3EAE4]"
+              className="min-h-[48px] rounded-xl border border-[#D0DDD2] bg-[#F4F7F4] text-sm font-bold text-[#0F1A12] hover:bg-[#E9EFE8]"
             >
-              Switch Farm
+              Join Another Farm
             </button>
             <button
               type="button"
               onClick={() => signOutUser()}
-              className="min-h-[48px] rounded-xl border-2 border-[#DC2626] bg-[#FEF2F2] text-sm font-bold text-[#B91C1C] hover:bg-red-100 flex items-center justify-center gap-1.5"
+              className="min-h-[48px] rounded-xl border border-[#ECCACA] bg-[#FDF4F4] text-sm font-bold text-[#B91C1C] hover:bg-red-100 flex items-center justify-center gap-1.5"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
             </button>
           </div>
 
-          <div className="pt-1 flex items-center justify-between gap-3 text-xs font-medium text-[#2F4133]">
-            <span>KukuTrack · Dec 10 Edition</span>
+          <div className="pt-1 flex items-center justify-between gap-3 text-xs font-medium text-[#425446]">
+            <span>KukuTrack</span>
             <button
               type="button"
               onClick={async () => {

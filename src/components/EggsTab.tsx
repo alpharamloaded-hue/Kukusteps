@@ -77,7 +77,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Break-Even Hero */}
-      <section className="bg-gradient-to-br from-[#FFFFFF] via-[#FFFBEB] to-[#FEF3C7] border-2 border-[#D97706] rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
+      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-bold text-[#92400E]">
@@ -88,17 +88,17 @@ export const EggsTab: React.FC<EggsTabProps> = ({
                 Profit: {formatKes(netProfit)}
               </p>
             ) : (
-              <p className="text-3xl sm:text-4xl font-extrabold font-figures text-[#0A140C] mt-1">
+              <p className="text-3xl sm:text-4xl font-extrabold font-figures text-[#0F1A12] mt-1">
                 {formatKes(remainingToBreakEven)} to break even
               </p>
             )}
-            <p className="text-sm font-medium text-[#2F4133] mt-1.5">
+            <p className="text-sm font-medium text-[#425446] mt-1.5">
               {calc.currentWeekNumber < 18
                 ? `Birds are Week ${calc.currentWeekNumber} — first eggs usually start around Week 18 (${expectedLayingDate})`
                 : `Flock is in ${calc.stageName} · 1 tray = 30 eggs`}
             </p>
           </div>
-          <div className="h-16 w-16 rounded-2xl bg-[#FEF08A] border-2 border-[#D97706] flex items-center justify-center shrink-0">
+          <div className="h-16 w-16 rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] flex items-center justify-center shrink-0">
             <EggTrayIcon className="w-11 h-11" />
           </div>
         </div>
@@ -106,25 +106,49 @@ export const EggsTab: React.FC<EggsTabProps> = ({
         {/* Break-Even Progress Bar */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-base font-bold">
-            <span className="text-[#2F4133]">Break-Even Progress</span>
+            <span className="text-[#425446]">Break-Even Progress</span>
             <span className="text-xl font-extrabold font-figures text-[#14532D]">{progressPct}%</span>
           </div>
-          <div className="h-4 w-full rounded-full bg-white border-2 border-[#D97706]/50 overflow-hidden">
+          <div className="h-4 w-full rounded-full bg-[#E9EFE8] border border-[#D0DDD2] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#D97706] via-[#16A34A] to-[#15803D] transition-all duration-300"
+              className="h-full bg-[#15803D] transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base font-bold text-[#2F4133]">
-            <span className="font-figures">Egg Income: {formatKes(eggTotals.income)}</span>
-            <span className="font-figures">Total Farm Costs: {formatKes(totalCostKes)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base font-bold text-[#425446]">
+            <span className="font-figures">Money in (Eggs): {formatKes(eggTotals.income)}</span>
+            <span className="font-figures">Money out (Costs): {formatKes(totalCostKes)}</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#F59E0B]/40">
-          <div className="rounded-2xl bg-[#FEF3C7] border-2 border-[#D97706] p-4">
-            <p className="text-sm font-bold text-[#92400E]">Total Trays Collected</p>
-            <p className="text-3xl font-extrabold font-figures text-[#78350F] mt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[#E4EBE4]">
+          <div className="rounded-2xl bg-[#F2F7F3] border border-[#C6DBC9] p-4">
+            <p className="text-sm font-bold text-[#14532D]">Money in (Eggs)</p>
+            <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#14532D] mt-1">
+              {formatKes(eggTotals.income)}
+            </p>
+          </div>
+          <div
+            className={`rounded-2xl border p-4 ${
+              brokeEven
+                ? 'bg-[#F2F7F3] border-[#C6DBC9]'
+                : 'bg-[#FFFDFD] border-[#ECCACA]'
+            }`}
+          >
+            <p className={`text-sm font-bold ${brokeEven ? 'text-[#14532D]' : 'text-[#9F1239]'}`}>
+              {brokeEven ? 'Net profit' : 'Money out to recover'}
+            </p>
+            <p
+              className={`text-2xl sm:text-3xl font-extrabold font-figures mt-1 ${
+                brokeEven ? 'text-[#14532D]' : 'text-[#B91C1C]'
+              }`}
+            >
+              {formatKes(brokeEven ? netProfit : remainingToBreakEven)}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] p-4">
+            <p className="text-sm font-bold text-[#92400E]">Trays collected</p>
+            <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               {eggTotals.totalTrays}
               {eggTotals.remainderLoose > 0 ? (
                 <span className="text-base font-bold text-[#92400E]">
@@ -134,17 +158,11 @@ export const EggsTab: React.FC<EggsTabProps> = ({
               ) : null}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#DCFCE7] border-2 border-[#16A34A] p-4">
-            <p className="text-sm font-bold text-[#14532D]">Total Egg Income</p>
-            <p className="text-3xl font-extrabold font-figures text-[#14532D] mt-1">
-              {formatKes(eggTotals.income)}
+          <div className="rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4">
+            <p className="text-sm font-bold text-[#075985]">
+              Trays left (@ {formatKes(trayPrice)})
             </p>
-          </div>
-          <div className="rounded-2xl bg-[#DBEAFE] border-2 border-[#2563EB] p-4">
-            <p className="text-sm font-bold text-[#1E40AF]">
-              Trays Left to Break Even (@ {formatKes(trayPrice)})
-            </p>
-            <p className="text-3xl font-extrabold font-figures text-[#1E3A8A] mt-1">
+            <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               {brokeEven ? '0 trays' : `${estimatedTraysNeeded} trays`}
             </p>
           </div>
@@ -153,7 +171,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
         <button
           type="button"
           onClick={onOpenAddEgg}
-          className="w-full min-h-[56px] rounded-2xl bg-[#15803D] text-white font-bold text-lg px-4 py-3 hover:bg-[#14532D] transition-colors flex items-center justify-center gap-2 shadow-xs"
+          className="w-full min-h-[56px] rounded-2xl bg-[#14532D] text-white font-bold text-lg px-4 py-3 hover:bg-[#0E3D20] transition-colors flex items-center justify-center gap-2"
         >
           <Plus className="w-6 h-6 shrink-0" />
           <span>Record Eggs Collected (Daily or Weekly)</span>
@@ -161,10 +179,10 @@ export const EggsTab: React.FC<EggsTabProps> = ({
       </section>
 
       {/* Egg Logs List */}
-      <section className="bg-white border-2 border-[#B7C4B8] rounded-3xl p-5 sm:p-6 space-y-4 shadow-xs">
+      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-bold font-display text-[#0A140C]">Egg Harvest History</h2>
-          <div className="flex items-center gap-1.5 text-sm font-bold text-[#2F4133]">
+          <h2 className="text-xl font-bold font-display text-[#0F1A12]">Egg Harvest History</h2>
+          <div className="flex items-center gap-1.5 text-sm font-bold text-[#425446]">
             <TrendingUp className="w-5 h-5 text-[#14532D]" />
             <span className="font-figures">{eggTotals.totalEggs.toLocaleString()} total eggs</span>
           </div>
