@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, ShieldCheck, Users } from 'lucide-react';
 import { getUserFriendlyError, signInWithGoogle, signOutUser } from '../lib/firebase';
 import { createFarmWithSeed, joinFarmByPin, validateNewPinStrength } from '../lib/farmService';
 import { HenLogoIcon } from './ChickenIcons';
+import { FarmWallpaper } from './FarmWallpaper';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   blockNegativeKeys,
@@ -111,8 +112,9 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6F3] text-[#0F1A12] flex flex-col justify-center px-4 py-8">
-      <div className="max-w-lg w-full mx-auto space-y-6">
+    <div className="relative min-h-screen bg-[#EAEFE8] text-[#0F1A12] flex flex-col justify-center px-4 py-8">
+      <FarmWallpaper />
+      <div className="relative z-10 max-w-lg w-full mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <HenLogoIcon className="w-12 h-12 shrink-0" />

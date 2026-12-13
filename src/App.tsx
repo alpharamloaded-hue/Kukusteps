@@ -23,6 +23,7 @@ import {
 import { needsDec10CostSync, syncNov4Dec10Costs } from './lib/farmService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthFarmGate } from './components/AuthFarmGate';
+import { FarmWallpaper } from './components/FarmWallpaper';
 import {
   ChickIcon,
   CostsWalletIcon,
@@ -443,7 +444,8 @@ function KukuTrackShell() {
     vaccines.reduce((max, v) => Math.max(max, v.orderIndex), 0) + 1;
 
   return (
-    <div className="min-h-screen bg-[#F4F6F3] text-[#0F1A12] flex flex-col">
+    <div className="relative min-h-screen bg-[#EAEFE8] text-[#0F1A12] flex flex-col">
+      <FarmWallpaper />
       <OfflineIndicator />
 
       {/* Top Navigation Bar (Cohesive Agrarian Forest Green) */}
@@ -487,7 +489,7 @@ function KukuTrackShell() {
       </header>
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-32 md:pb-14">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-32 md:pb-14">
         {activeTab === 'home' && (
           <HomeTab
             farm={farm}
