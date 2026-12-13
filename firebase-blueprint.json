@@ -134,12 +134,27 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FarmInvite": {
+      "title": "FarmInvite",
+      "description": "SHA-256 invite lookup mapping an unguessable Invite Code + PIN hash to an isolated farmId.",
+      "type": "object",
+      "properties": {
+        "farmId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["farmId", "ownerUid", "createdAt"]
     }
   },
   "firestore": {
     "/farms/{farmId}": {
       "schema": { "$ref": "#/entities/Farm" },
-      "description": "Root farm document identified by unguessable SHA-256 hash of farm name + secret PIN."
+      "description": "Root farm document identified by isolated random UUID (or legacy SHA-256 hash) with private-by-default invite lock."
+    },
+    "/farmInvites/{inviteHash}": {
+      "schema": { "$ref": "#/entities/FarmInvite" },
+      "description": "Single-get-only invite hash mapping Invite Code + PIN to a farmId without listing or PII."
     },
     "/farms/{farmId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },

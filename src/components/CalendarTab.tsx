@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Plus, Syringe } from 'lucide-react';
 import { ExpenseDoc, FarmDoc, MortalityLogDoc, VaccineDoc } from '../types';
 import { formatDateShort, formatKes, todayIsoDate } from '../lib/poultryStandards';
@@ -120,7 +121,12 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
     <div className="space-y-6">
       {/* Next Vaccine Alert Card */}
       {nextVaccine && (
-        <section className="bg-[#FFFBEB] border border-[#E5C98B] rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-gradient-to-r from-[#FFFDF5] via-[#FEF6D8] to-[#FDEBB2] border border-[#E5C98B] rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_6px_18px_-6px_rgba(180,83,9,0.14),0_2px_6px_-2px_rgba(15,26,18,0.05)] ring-1 ring-inset ring-white/75"
+        >
           <div className="space-y-1">
             <p className="text-xs font-extrabold tracking-wide text-[#92400E]">NEXT VACCINE DUE</p>
             <h2 className="text-xl font-bold font-display text-[#0F1A12]">
@@ -140,16 +146,21 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
           <button
             type="button"
             onClick={() => onCompleteVaccine(nextVaccine)}
-            className="min-h-[52px] px-5 py-3 rounded-xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[52px] px-5 py-3 rounded-xl bg-gradient-to-r from-[#1A6B3A] to-[#14532D] hover:from-[#14532D] hover:to-[#0C361C] active:scale-[0.98] text-white font-bold text-base transition-all shadow-xs whitespace-nowrap shrink-0"
           >
             Mark Done &amp; Save Cost
           </button>
-        </section>
+        </motion.section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Monthly Farm Calendar */}
-        <section className="lg:col-span-6 bg-white border border-[#D0DDD2] rounded-3xl p-5 space-y-4">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-6 bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarDays className="w-5 h-5 text-[#14532D]" />
@@ -265,10 +276,15 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               </ul>
             )}
           </div>
-        </section>
+        </motion.section>
 
         {/* Full Kenyan Layer Vaccination Order */}
-        <section className="lg:col-span-6 bg-white border border-[#D0DDD2] rounded-3xl p-5 space-y-4">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-6 bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+        >
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold font-display text-[#0F1A12]">
@@ -344,7 +360,7 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
               );
             })}
           </div>
-        </section>
+        </motion.section>
       </div>
     </div>
   );

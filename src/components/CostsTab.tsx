@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { ExpenseCategory, ExpenseDoc, FarmDoc, MortalityLogDoc } from '../types';
 import { CATEGORY_LABELS, formatDateShort, formatKes } from '../lib/poultryStandards';
@@ -35,11 +36,11 @@ const CATEGORY_HEX: Record<ExpenseCategory, string> = {
 };
 
 const CATEGORY_BAR_CLASS: Record<ExpenseCategory, string> = {
-  feed: 'bg-[#D97706]',
-  vaccine: 'bg-[#15803D]',
-  medicine: 'bg-[#B91C1C]',
-  extra: 'bg-[#0F766E]',
-  chicks: 'bg-[#1D4ED8]',
+  feed: 'bg-gradient-to-r from-[#F59E0B] to-[#D97706]',
+  vaccine: 'bg-gradient-to-r from-[#22C55E] to-[#15803D]',
+  medicine: 'bg-gradient-to-r from-[#EF4444] to-[#B91C1C]',
+  extra: 'bg-gradient-to-r from-[#14B8A6] to-[#0F766E]',
+  chicks: 'bg-gradient-to-r from-[#3B82F6] to-[#1D4ED8]',
 };
 
 const CATEGORY_ICON_BG: Record<ExpenseCategory, string> = {
@@ -218,7 +219,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
         <button
           type="button"
           onClick={() => onOpenAddCost('feed')}
-          className="min-h-[50px] px-5 py-2.5 rounded-2xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] transition-colors inline-flex items-center justify-center gap-2 shrink-0 shadow-xs whitespace-nowrap"
+          className="min-h-[50px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#1A6B3A] to-[#14532D] hover:from-[#14532D] hover:to-[#0C361C] active:scale-[0.98] text-white font-bold text-base transition-all inline-flex items-center justify-center gap-2 shrink-0 shadow-xs whitespace-nowrap"
         >
           <Plus className="w-5 h-5 shrink-0" />
           <span>Add Farm Cost</span>
@@ -228,7 +229,12 @@ export const CostsTab: React.FC<CostsTabProps> = ({
       {/* Main 2-Column Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Color Bar + Category Breakdown with Percentages */}
-        <section className="lg:col-span-7 bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-5">
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-7 bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-5 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+        >
           <div>
             <p className="text-base font-bold text-[#425446]">Total money spent</p>
             <p className="text-[42px] sm:text-5xl font-extrabold font-figures text-[#0F1A12] leading-none tracking-tight mt-1.5">
@@ -369,9 +375,12 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                   </div>
 
                   {/* Individual Category Progress Bar */}
-                  <div className="h-2 w-full rounded-full bg-[#EEF2EE] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${CATEGORY_BAR_CLASS[cat]}`}
+                  <div className="h-2 w-full rounded-full bg-[#E5EDE5] overflow-hidden">
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                      className={`h-full rounded-full origin-left ${CATEGORY_BAR_CLASS[cat]}`}
                       style={{ width: `${Math.max(pct > 0 ? 2 : 0, pct)}%` }}
                     />
                   </div>
@@ -407,12 +416,17 @@ export const CostsTab: React.FC<CostsTabProps> = ({
               </div>
             </div>
           )}
-        </section>
+        </motion.section>
 
         {/* Right: Cost Share Donut Chart + Ongoing vs Flock Split */}
         <div className="lg:col-span-5 space-y-5">
           {/* Interactive Ring / Donut Chart */}
-          <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+            className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+          >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-bold font-display text-[#0F1A12]">
                 Spending Share Chart
@@ -509,15 +523,20 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                 );
               })}
             </div>
-          </section>
+          </motion.section>
 
           {/* Flock Purchase vs Ongoing Care */}
-          <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-3">
+          <motion.section
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: 0.09, ease: [0.16, 1, 0.3, 1] }}
+            className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-3 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+          >
             <h2 className="text-lg font-bold font-display text-[#0F1A12]">
               Flock Cost vs Care Cost
             </h2>
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-[#F2F7F3] border border-[#C6DBC9] p-4">
+              <div className="rounded-2xl bg-gradient-to-br from-[#F7FBF8] via-[#EDF6EF] to-[#DDF0E2] border border-[#C6DBC9] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
                 <p className="text-sm font-bold text-[#14532D]">Ongoing care</p>
                 <p className="text-2xl font-extrabold font-figures text-[#0F1A12] mt-1">
                   {formatKes(totals.ongoing)}
@@ -526,7 +545,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                   {formatKes(ongoingPerBird)} / bird
                 </p>
               </div>
-              <div className="rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4">
+              <div className="rounded-2xl bg-gradient-to-br from-[#F7FBFF] via-[#ECF5FD] to-[#DDECF9] border border-[#C9DCEB] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
                 <p className="text-sm font-bold text-[#075985]">Chicks bought</p>
                 <p className="text-2xl font-extrabold font-figures text-[#0F1A12] mt-1">
                   {formatKes(totals.map.chicks)}
@@ -538,13 +557,18 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                 </p>
               </div>
             </div>
-          </section>
+          </motion.section>
         </div>
       </div>
 
       {/* Monthly Spending Chart */}
       {monthlySpend.items.length > 0 && (
-        <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+        >
           <h2 className="text-xl font-bold font-display text-[#0F1A12]">
             Monthly Spending Summary
           </h2>
@@ -554,7 +578,10 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                 monthlySpend.maxVal > 0
                   ? Math.max(6, Math.round((month.total / monthlySpend.maxVal) * 100))
                   : 0;
-              const barColor = idx % 2 === 0 ? 'bg-[#15803D]' : 'bg-[#D97706]';
+              const barColor =
+                idx % 2 === 0
+                  ? 'bg-gradient-to-r from-[#22C55E] to-[#15803D]'
+                  : 'bg-gradient-to-r from-[#F59E0B] to-[#D97706]';
               return (
                 <div key={month.key} className="space-y-1.5">
                   <div className="flex items-baseline justify-between gap-3">
@@ -568,9 +595,12 @@ export const CostsTab: React.FC<CostsTabProps> = ({
                       {formatKes(month.total)}
                     </span>
                   </div>
-                  <div className="h-4 w-full rounded-full bg-[#E9EFE8] border border-[#D0DDD2] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${barColor}`}
+                  <div className="h-4 w-full rounded-full bg-[#E5EDE5] border border-[#D0DDD2] overflow-hidden">
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.5, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
+                      className={`h-full rounded-full origin-left ${barColor}`}
                       style={{ width: `${widthPct}%` }}
                     />
                   </div>
@@ -578,11 +608,16 @@ export const CostsTab: React.FC<CostsTabProps> = ({
               );
             })}
           </div>
-        </section>
+        </motion.section>
       )}
 
       {/* Full Cost & Loss Records List */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-xl font-bold font-display text-[#0F1A12]">
             All Cost &amp; Loss Records
@@ -737,7 +772,7 @@ export const CostsTab: React.FC<CostsTabProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion } from 'motion/react';
 import { Plus, TrendingUp } from 'lucide-react';
 import { EggLogDoc, ExpenseDoc, FarmDoc } from '../types';
 import {
@@ -77,7 +78,12 @@ export const EggsTab: React.FC<EggsTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Break-Even Hero */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-5">
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-5 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-bold text-[#92400E]">
@@ -98,7 +104,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
                 : `Flock is in ${calc.stageName} · 1 tray = 30 eggs`}
             </p>
           </div>
-          <div className="h-16 w-16 rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] flex items-center justify-center shrink-0">
+          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#FFFDF4] to-[#FDEEC4] border border-[#E5C98B] flex items-center justify-center shrink-0 shadow-2xs">
             <EggTrayIcon className="w-11 h-11" />
           </div>
         </div>
@@ -109,9 +115,12 @@ export const EggsTab: React.FC<EggsTabProps> = ({
             <span className="text-[#425446]">Break-Even Progress</span>
             <span className="text-xl font-extrabold font-figures text-[#14532D]">{progressPct}%</span>
           </div>
-          <div className="h-4 w-full rounded-full bg-[#E9EFE8] border border-[#D0DDD2] overflow-hidden">
-            <div
-              className="h-full bg-[#15803D] transition-all duration-300"
+          <div className="h-4 w-full rounded-full bg-[#E5EDE5] border border-[#D0DDD2] overflow-hidden">
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              className="h-full origin-left bg-gradient-to-r from-[#22C55E] to-[#15803D]"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -121,18 +130,18 @@ export const EggsTab: React.FC<EggsTabProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[#E4EBE4]">
-          <div className="rounded-2xl bg-[#F2F7F3] border border-[#C6DBC9] p-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-[#DCE6DD]">
+          <div className="rounded-2xl bg-gradient-to-br from-[#F7FBF8] via-[#EDF6EF] to-[#DDF0E2] border border-[#C6DBC9] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#14532D]">Money in (Eggs)</p>
             <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#14532D] mt-1">
               {formatKes(eggTotals.income)}
             </p>
           </div>
           <div
-            className={`rounded-2xl border p-4 ${
+            className={`rounded-2xl border p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60 ${
               brokeEven
-                ? 'bg-[#F2F7F3] border-[#C6DBC9]'
-                : 'bg-[#FFFDFD] border-[#ECCACA]'
+                ? 'bg-gradient-to-br from-[#F7FBF8] via-[#EDF6EF] to-[#DDF0E2] border-[#C6DBC9]'
+                : 'bg-gradient-to-br from-[#FFF9F9] via-[#FEF1F1] to-[#FCE2E2] border-[#ECCACA]'
             }`}
           >
             <p className={`text-sm font-bold ${brokeEven ? 'text-[#14532D]' : 'text-[#9F1239]'}`}>
@@ -146,7 +155,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
               {formatKes(brokeEven ? netProfit : remainingToBreakEven)}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] p-4">
+          <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF4] via-[#FEF6DC] to-[#FDECB8] border border-[#E5DEC9] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#92400E]">Trays collected</p>
             <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               {eggTotals.totalTrays}
@@ -158,7 +167,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
               ) : null}
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4">
+          <div className="rounded-2xl bg-gradient-to-br from-[#F7FBFF] via-[#ECF5FD] to-[#DDECF9] border border-[#C9DCEB] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#075985]">
               Trays left (@ {formatKes(trayPrice)})
             </p>
@@ -171,15 +180,20 @@ export const EggsTab: React.FC<EggsTabProps> = ({
         <button
           type="button"
           onClick={onOpenAddEgg}
-          className="w-full min-h-[56px] rounded-2xl bg-[#14532D] text-white font-bold text-lg px-4 py-3 hover:bg-[#0E3D20] transition-colors flex items-center justify-center gap-2"
+          className="w-full min-h-[56px] rounded-2xl bg-gradient-to-r from-[#1A6B3A] to-[#14532D] hover:from-[#14532D] hover:to-[#0C361C] active:scale-[0.985] text-white font-bold text-lg px-4 py-3 transition-all shadow-xs flex items-center justify-center gap-2"
         >
           <Plus className="w-6 h-6 shrink-0" />
           <span>Record Eggs Collected (Daily or Weekly)</span>
         </button>
-      </section>
+      </motion.section>
 
       {/* Egg Logs List */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold font-display text-[#0F1A12]">Egg Harvest History</h2>
           <div className="flex items-center gap-1.5 text-sm font-bold text-[#425446]">
@@ -221,7 +235,7 @@ export const EggsTab: React.FC<EggsTabProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

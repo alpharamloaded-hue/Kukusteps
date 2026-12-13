@@ -149,6 +149,31 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidFarmInvite(data) {
+      return data.keys().hasAll(['farmId', 'ownerUid', 'createdAt'])
+        && data.keys().hasOnly(['farmId', 'ownerUid', 'createdAt'])
+        && isValidId(data.farmId)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // /farmInvites/{inviteHash}
+    match /farmInvites/{inviteHash} {
+      allow list: if false;
+      allow get: if isVerified() && isValidId(inviteHash);
+      allow create: if isVerified()
+        && isValidId(inviteHash)
+        && isValidFarmInvite(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/farms/$(incoming().farmId))
+        && get(/databases/$(database)/documents/farms/$(incoming().farmId)).data.ownerUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidId(inviteHash)
+        && existing().ownerUid == request.auth.uid;
+    }
+
     // /farms/{farmId}
     match /farms/{farmId} {
       allow list: if isVerified() && isFarmMemberDoc(existing());
@@ -202,7 +227,10 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['currentLiveChicks', 'updatedAt'])
         )
       );
-      allow delete: if isVerified() && isValidId(farmId) && existing().ownerUid == request.auth.uid;
+      allow delete: if isVerified()
+        && isValidId(farmId)
+        && isFarmMemberDoc(existing())
+        && existing().ownerUid == request.auth.uid;
 
       // Subcollection: Expenses
       match /expenses/{expenseId} {

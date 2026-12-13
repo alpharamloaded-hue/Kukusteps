@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { User } from 'firebase/auth';
-import { Eye, EyeOff, Lock, ShieldCheck, Users } from 'lucide-react';
+import { Eye, EyeOff, Lock, ShieldCheck, Users, X } from 'lucide-react';
 import { getUserFriendlyError, signInWithGoogle, signOutUser } from '../lib/firebase';
-import { createFarmWithSeed, joinFarmByPin, validateNewPinStrength } from '../lib/farmService';
+import { createFarmWithSeed, joinFarmByPin } from '../lib/farmService';
 import { HenLogoIcon } from './ChickenIcons';
+import { CopyrightRulesContent } from './CopyrightRulesContent';
 import { FarmWallpaper } from './FarmWallpaper';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
@@ -12,6 +14,7 @@ import {
   formatInputWithCommas,
   getFlockAgeAndStage,
   parseCommaNumber,
+  todayIsoDate,
 } from '../lib/poultryStandards';
 import { FarmDoc } from '../types';
 
@@ -30,13 +33,13 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
   const [farmName, setFarmName] = useState('');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
-  const [seedNov4, setSeedNov4] = useState(true);
-  const [arrivalDate, setArrivalDate] = useState('2026-11-04');
+  const [arrivalDate, setArrivalDate] = useState(todayIsoDate());
   const [initialChicks, setInitialChicks] = useState('300');
-  const [liveChicks, setLiveChicks] = useState('285');
+  const [liveChicks, setLiveChicks] = useState('300');
   const [trayPrice, setTrayPrice] = useState('380');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showRulesModal, setShowRulesModal] = useState(false);
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
@@ -62,17 +65,15 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
       return;
     }
     if (!farmName.trim()) {
-      setErrorMsg('Please enter your Farm Name.');
+      setErrorMsg(
+        mode === 'create'
+          ? 'Please enter your Farm Name.'
+          : 'Please enter the Farm Invite Code (or Farm Name).'
+      );
       return;
     }
-    if (mode === 'create') {
-      const pinIssue = validateNewPinStrength(pin);
-      if (pinIssue) {
-        setErrorMsg(pinIssue);
-        return;
-      }
-    } else if (pin.trim().length < 4) {
-      setErrorMsg('Please enter your Secret Farm PIN (at least 4 characters).');
+    if (mode === 'join' && pin.trim().length < 4) {
+      setErrorMsg('Please enter the Secret Farm PIN shared by the farm owner.');
       return;
     }
 
@@ -83,19 +84,17 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
         const rawLive = parseCommaNumber(liveChicks);
         const rawTray = parseCommaNumber(trayPrice);
         const parsedInitial = Math.max(1, Math.floor(Number.isNaN(rawInitial) ? 300 : rawInitial));
-        const parsedLive = seedNov4
-          ? 285
-          : Math.max(0, Math.min(parsedInitial, Math.floor(Number.isNaN(rawLive) ? parsedInitial : rawLive)));
+        const parsedLive = Math.max(
+          0,
+          Math.min(parsedInitial, Math.floor(Number.isNaN(rawLive) ? parsedInitial : rawLive))
+        );
         const parsedTrayPrice = Math.max(0, Number.isNaN(rawTray) ? 0 : rawTray);
         const farmId = await createFarmWithSeed({
           farmName,
-          pin,
           arrivalDate,
           initialChicks: parsedInitial,
           currentLiveChicks: parsedLive,
           trayPriceKes: parsedTrayPrice,
-          seedWithNov4Flock: seedNov4,
-          existingFarmIds: userFlocks.map((f) => f.id),
         });
         onFarmConnected(farmId);
       } else {
@@ -126,7 +125,12 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
           <PWAInstallButton variant="compact" />
         </div>
 
-        <div className="bg-white border border-[#D0DDD2] rounded-3xl p-6 space-y-6 shadow-xs">
+        <motion.div
+          initial={{ opacity: 0, y: 14, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+          className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-6 space-y-6 shadow-[0_6px_24px_rgba(15,26,18,0.08)]"
+        >
           {!user ? (
             <div className="space-y-5">
               <div className="space-y-2">
@@ -241,118 +245,96 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
-                    Farm Name
+                    {mode === 'create' ? 'Farm Name' : 'Farm Invite Code (or Legacy Farm Name)'}
                   </label>
                   <input
                     type="text"
                     value={farmName}
                     onChange={(e) => setFarmName(e.target.value)}
-                    placeholder="e.g. Green Valley Layers"
+                    placeholder={
+                      mode === 'create' ? 'e.g. Green Valley Layers' : 'e.g. KT-8392-H4KP'
+                    }
                     maxLength={80}
                     className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white px-4 py-2.5 text-base font-medium text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
-                    Secret Farm PIN (
-                    {mode === 'create'
-                      ? 'min 6 characters, share only with trusted partners'
-                      : 'entered when farm was created'}
-                    )
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPin ? 'text' : 'password'}
-                      value={pin}
-                      onChange={(e) => setPin(e.target.value)}
-                      placeholder={
-                        mode === 'create'
-                          ? 'Enter 6+ digits or letters'
-                          : 'Enter your farm PIN'
-                      }
-                      inputMode="text"
-                      className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white pl-4 pr-12 py-2.5 text-base font-bold font-figures text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPin((s) => !s)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#2F4133] hover:text-[#0A140C]"
-                      aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
-                    >
-                      {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                    </button>
+                {mode === 'join' && (
+                  <div>
+                    <label className="block text-sm font-bold text-[#0A140C] mb-1.5">
+                      Secret Farm PIN (shared by farm owner)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPin ? 'text' : 'password'}
+                        value={pin}
+                        onChange={(e) => setPin(e.target.value)}
+                        placeholder="Enter your farm PIN"
+                        inputMode="text"
+                        className="w-full min-h-[48px] rounded-xl border-2 border-[#8FA392] bg-white pl-4 pr-12 py-2.5 text-base font-bold font-figures text-[#0A140C] focus:outline-none focus:border-[#14532D] focus:ring-2 focus:ring-[#14532D]/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPin((s) => !s)}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[#2F4133] hover:text-[#0A140C]"
+                        aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                      >
+                        {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {mode === 'create' && (
-                  <div className="rounded-xl border-2 border-[#B7C4B8] bg-[#EEF2EE] p-4 space-y-3">
-                    <label className="flex items-start gap-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={seedNov4}
-                        onChange={(e) => setSeedNov4(e.target.checked)}
-                        className="mt-1 h-5 w-5 rounded accent-[#14532D] shrink-0"
-                      />
+                  <div className="rounded-xl border border-[#D0DDD2] bg-[#F4F7F4] p-4 space-y-2.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#14532D]">
+                      Starting Flock Details
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <span className="block text-sm font-bold text-[#0A140C]">
-                          Pre-load my Nov 4, 2026 flock records
-                        </span>
-                        <span className="block text-xs font-medium text-[#2F4133] mt-0.5">
-                          Loads 300 chicks (285 live, KES 48,000), transport/misc (KES 2,000), feeds
-                          (KES 21,500), 4 vaccines (KES 1,900), multivitamin (KES 800), charcoal (KES
-                          3,000), and Dec 22 schedule.
-                        </span>
+                        <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                          Arrival Date
+                        </label>
+                        <input
+                          type="date"
+                          value={arrivalDate}
+                          onChange={(e) => setArrivalDate(e.target.value)}
+                          className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-medium text-[#0A140C]"
+                        />
                       </div>
-                    </label>
-
-                    {!seedNov4 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                        <div>
-                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
-                            Arrival Date
-                          </label>
-                          <input
-                            type="date"
-                            value={arrivalDate}
-                            onChange={(e) => setArrivalDate(e.target.value)}
-                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-medium text-[#0A140C]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
-                            Initial Chicks
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={initialChicks}
-                            onKeyDown={blockNegativeKeys}
-                            onChange={(e) => {
-                              const clean = formatInputWithCommas(e.target.value, false);
-                              setInitialChicks(clean);
-                              setLiveChicks(clean);
-                            }}
-                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-[#2F4133] mb-1">
-                            Tray Price (KES)
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={trayPrice}
-                            onKeyDown={blockNegativeKeys}
-                            onChange={(e) =>
-                              setTrayPrice(formatInputWithCommas(e.target.value, false))
-                            }
-                            className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
-                          />
-                        </div>
+                      <div>
+                        <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                          Initial Chicks
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={initialChicks}
+                          onKeyDown={blockNegativeKeys}
+                          onChange={(e) => {
+                            const clean = formatInputWithCommas(e.target.value, false);
+                            setInitialChicks(clean);
+                            setLiveChicks(clean);
+                          }}
+                          className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
+                        />
                       </div>
-                    )}
+                      <div>
+                        <label className="block text-xs font-bold text-[#2F4133] mb-1">
+                          Tray Price (KES)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={trayPrice}
+                          onKeyDown={blockNegativeKeys}
+                          onChange={(e) =>
+                            setTrayPrice(formatInputWithCommas(e.target.value, false))
+                          }
+                          className="w-full min-h-[44px] rounded-lg border-2 border-[#8FA392] bg-white px-3 text-sm font-bold font-figures text-[#0A140C]"
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -364,8 +346,8 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
                   )}
                   <p>
                     {mode === 'create'
-                      ? 'Your Farm Name + PIN creates a private lock. Strangers who open the website cannot see your farm. Once your farm partner joins, you can lock new joins in Settings.'
-                      : 'Enter the exact Farm Name and Secret PIN used when creating the farm.'}
+                      ? 'Your new farm is completely private and locked to your Google account. Other users cannot see your farm unless you generate a Partner Invite in Settings.'
+                      : 'Ask the farm owner to open Settings -> Family Sync & Security and create a Partner Invite Code + PIN.'}
                   </p>
                 </div>
               </div>
@@ -389,8 +371,46 @@ export const AuthFarmGate: React.FC<AuthFarmGateProps> = ({
               </button>
             </form>
           )}
-        </div>
+        </motion.div>
+
+        <footer className="mt-2.5 text-center">
+          <button
+            type="button"
+            onClick={() => setShowRulesModal(true)}
+            className="text-[11px] leading-tight font-medium text-[#425446] hover:text-[#14532D] hover:underline transition-colors py-1"
+          >
+            Made by <strong className="font-bold text-[#0F1A12]">Alpha Solutions</strong> · &copy;
+            2026 · Copyright &amp; Rules
+          </button>
+        </footer>
       </div>
+
+      {showRulesModal && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-white to-[#F4F8F4] border border-[#D0DDD2] max-h-[88dvh] flex flex-col shadow-xl animate-sheet-up">
+            <div className="w-10 h-1.5 bg-[#D0DDD2] rounded-full mx-auto my-2.5 sm:hidden" />
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E4EBE4]">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#14532D]" />
+                <h3 className="text-lg font-bold font-display text-[#0F1A12]">
+                  Copyright &amp; App Rules
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRulesModal(false)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#425446] hover:bg-[#E9EFE8]"
+                aria-label="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto">
+              <CopyrightRulesContent />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

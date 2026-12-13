@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { Plus, Settings } from 'lucide-react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   AppTab,
   EggLogDoc,
@@ -13,19 +14,21 @@ import {
 } from './types';
 import {
   auth,
-  clearActiveFarmStorage,
+  clearStoredFarmIdForUser,
   db,
+  getStoredFarmIdForUser,
   handleFirestoreError,
   OperationType,
-  STORAGE_FARM_KEY,
+  setStoredFarmIdForUser,
   testConnection,
 } from './lib/firebase';
-import { needsDec10CostSync, syncNov4Dec10Costs } from './lib/farmService';
+import { todayIsoDate } from './lib/poultryStandards';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthFarmGate } from './components/AuthFarmGate';
 import { FarmWallpaper } from './components/FarmWallpaper';
 import {
   ChickIcon,
+  ChickToHenLoader,
   CostsWalletIcon,
   EggTrayIcon,
   FeedSackIcon,
@@ -51,13 +54,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 function KukuTrackShell() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [activeFarmId, setActiveFarmId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(STORAGE_FARM_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [activeFarmId, setActiveFarmId] = useState<string | null>(null);
 
   const [farm, setFarm] = useState<FarmDoc | null>(null);
   const [userFlocks, setUserFlocks] = useState<FarmDoc[]>([]);
@@ -66,8 +63,6 @@ function KukuTrackShell() {
   const [vaccines, setVaccines] = useState<VaccineDoc[]>([]);
   const [eggLogs, setEggLogs] = useState<EggLogDoc[]>([]);
   const [loadingFarm, setLoadingFarm] = useState(false);
-  const [expensesLoaded, setExpensesLoaded] = useState(false);
-  const [vaccinesLoaded, setVaccinesLoaded] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -87,6 +82,7 @@ function KukuTrackShell() {
   const [vaccineToComplete, setVaccineToComplete] = useState<VaccineDoc | null>(null);
   const [addVaccineOpen, setAddVaccineOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openRulesInSettings, setOpenRulesInSettings] = useState(false);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -98,27 +94,36 @@ function KukuTrackShell() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
+  const resetFarmDataState = () => {
+    setFarm(null);
+    setExpenses([]);
+    setMortalityLogs([]);
+    setVaccines([]);
+    setEggLogs([]);
+    setInspectingExpense(null);
+    setExpenseSheet({ open: false, editing: null, defaultCategory: 'feed' });
+    setMortalityOpen(false);
+    setEggSheet({ open: false, editing: null });
+    setVaccineToComplete(null);
+    setAddVaccineOpen(false);
+  };
+
   useEffect(() => {
     testConnection();
-    let prevUid: string | null = auth.currentUser?.uid ?? null;
+    let prevUid: string | null = null;
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       const nextUid = nextUser?.uid ?? null;
-      if (!nextUser || (prevUid && prevUid !== nextUid)) {
-        clearActiveFarmStorage();
-        setActiveFarmId(null);
-        setFarm(null);
+      if (!nextUser || !nextUser.emailVerified || prevUid !== nextUid) {
+        if (prevUid && prevUid !== nextUid) {
+          clearStoredFarmIdForUser(prevUid);
+        }
+        resetFarmDataState();
         setUserFlocks([]);
-        setExpenses([]);
-        setMortalityLogs([]);
-        setVaccines([]);
-        setEggLogs([]);
-        setInspectingExpense(null);
-        setExpenseSheet({ open: false, editing: null, defaultCategory: 'feed' });
-        setMortalityOpen(false);
-        setEggSheet({ open: false, editing: null });
-        setVaccineToComplete(null);
-        setAddVaccineOpen(false);
         setSettingsOpen(false);
+        setOpenRulesInSettings(false);
+        setActiveFarmId(
+          nextUser && nextUser.emailVerified ? getStoredFarmIdForUser(nextUser.uid) : null
+        );
       }
       prevUid = nextUid;
       setUser(nextUser);
@@ -129,7 +134,10 @@ function KukuTrackShell() {
 
   // Real-time list of all flocks the signed-in farmer belongs to (bounded to 25)
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified) return;
+    if (!authReady || !user || !user.emailVerified) {
+      setUserFlocks([]);
+      return;
+    }
     const flocksQ = query(
       collection(db, 'farms'),
       where('memberUids', 'array-contains', user.uid),
@@ -138,23 +146,28 @@ function KukuTrackShell() {
     const unsubFlocks = onSnapshot(
       flocksQ,
       (snap) => {
-        const list: FarmDoc[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            name: String(data.name || 'My Flock'),
-            arrivalDate: String(data.arrivalDate || '2026-11-04'),
-            initialChicks: Number(data.initialChicks || 300),
-            currentLiveChicks: Number(data.currentLiveChicks ?? 285),
-            breed: 'commercial_layers',
-            trayPriceKes: Number(data.trayPriceKes ?? 380),
-            ownerUid: String(data.ownerUid || ''),
-            memberUids: Array.isArray(data.memberUids) ? data.memberUids : [],
-            inviteLocked: Boolean(data.inviteLocked),
-            createdAt: data.createdAt,
-            updatedAt: data.updatedAt,
-          };
-        });
+        const list: FarmDoc[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const memberUids = Array.isArray(data.memberUids)
+              ? data.memberUids.filter((u): u is string => typeof u === 'string')
+              : [];
+            return {
+              id: d.id,
+              name: String(data.name || 'My Flock'),
+              arrivalDate: String(data.arrivalDate || todayIsoDate()),
+              initialChicks: Number(data.initialChicks || 0),
+              currentLiveChicks: Number(data.currentLiveChicks ?? 0),
+              breed: 'commercial_layers' as const,
+              trayPriceKes: Number(data.trayPriceKes ?? 0),
+              ownerUid: String(data.ownerUid || ''),
+              memberUids,
+              inviteLocked: Boolean(data.inviteLocked),
+              createdAt: data.createdAt,
+              updatedAt: data.updatedAt,
+            };
+          })
+          .filter((item) => item.memberUids.includes(user.uid));
         list.sort((a, b) => b.arrivalDate.localeCompare(a.arrivalDate));
         setUserFlocks(list);
       },
@@ -164,31 +177,28 @@ function KukuTrackShell() {
   }, [authReady, user]);
 
   const handleSelectFarm = (farmId: string) => {
-    try {
-      localStorage.setItem(STORAGE_FARM_KEY, farmId);
-    } catch {
-      // ignore storage errors
+    resetFarmDataState();
+    if (user?.uid) {
+      setStoredFarmIdForUser(user.uid, farmId);
     }
     setActiveFarmId(farmId);
   };
 
   const handleSwitchFarm = () => {
-    try {
-      localStorage.removeItem(STORAGE_FARM_KEY);
-    } catch {
-      // ignore
-    }
+    clearStoredFarmIdForUser(user?.uid);
+    resetFarmDataState();
     setActiveFarmId(null);
-    setFarm(null);
     setSettingsOpen(false);
   };
 
   // Real-time Firestore Listeners (gated on authReady + verified user + activeFarmId)
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified || !activeFarmId) return;
+    resetFarmDataState();
+    if (!authReady || !user || !user.emailVerified || !activeFarmId) {
+      setLoadingFarm(false);
+      return;
+    }
     setLoadingFarm(true);
-    setExpensesLoaded(false);
-    setVaccinesLoaded(false);
 
     const farmRef = doc(db, 'farms', activeFarmId);
     const unsubFarm = onSnapshot(
@@ -200,16 +210,26 @@ function KukuTrackShell() {
           return;
         }
         const d = snap.data();
+        const memberUids = Array.isArray(d.memberUids)
+          ? d.memberUids.filter((u): u is string => typeof u === 'string')
+          : [];
+        if (!memberUids.includes(user.uid)) {
+          clearStoredFarmIdForUser(user.uid);
+          resetFarmDataState();
+          setActiveFarmId(null);
+          setLoadingFarm(false);
+          return;
+        }
         setFarm({
           id: snap.id,
           name: String(d.name || 'My Farm'),
-          arrivalDate: String(d.arrivalDate || '2026-11-04'),
-          initialChicks: Number(d.initialChicks || 300),
-          currentLiveChicks: Number(d.currentLiveChicks ?? 285),
+          arrivalDate: String(d.arrivalDate || todayIsoDate()),
+          initialChicks: Number(d.initialChicks || 0),
+          currentLiveChicks: Number(d.currentLiveChicks ?? 0),
           breed: 'commercial_layers',
-          trayPriceKes: Number(d.trayPriceKes ?? 380),
+          trayPriceKes: Number(d.trayPriceKes ?? 0),
           ownerUid: String(d.ownerUid || ''),
-          memberUids: Array.isArray(d.memberUids) ? d.memberUids : [],
+          memberUids,
           inviteLocked: Boolean(d.inviteLocked),
           createdAt: d.createdAt,
           updatedAt: d.updatedAt,
@@ -220,7 +240,9 @@ function KukuTrackShell() {
         setLoadingFarm(false);
         const msg = err.message?.toLowerCase() || '';
         if (msg.includes('permission')) {
-          handleSwitchFarm();
+          clearStoredFarmIdForUser(user.uid);
+          resetFarmDataState();
+          setActiveFarmId(null);
         } else {
           handleFirestoreError(err, OperationType.GET, `farms/${activeFarmId}`);
         }
@@ -249,7 +271,6 @@ function KukuTrackShell() {
             };
           })
         );
-        setExpensesLoaded(true);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/expenses`)
     );
@@ -300,7 +321,6 @@ function KukuTrackShell() {
             };
           })
         );
-        setVaccinesLoaded(true);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/vaccines`)
     );
@@ -340,62 +360,13 @@ function KukuTrackShell() {
     };
   }, [authReady, user, activeFarmId]);
 
-  const showDec10Sync =
-    Boolean(farm) &&
-    expensesLoaded &&
-    vaccinesLoaded &&
-    needsDec10CostSync(farm!, expenses, vaccines);
-
-  const handleSyncDec10Costs = async () => {
-    if (!farm) return;
-    const count = await syncNov4Dec10Costs(farm.id, expenses, vaccines);
-    try {
-      localStorage.setItem(`kukutrack_dec10_synced_${farm.id}`, '1');
-    } catch {
-      // ignore storage errors
-    }
-    if (count > 0) {
-      showToast('Updated all costs including chicks & transport (KES 77,200)');
-    } else {
-      showToast('All farm costs are already up to date');
-    }
-  };
-
-  useEffect(() => {
-    if (!farm || !expensesLoaded || !vaccinesLoaded) return;
-    const isMarysFarm = farm.name.trim().toLowerCase().includes("mary's farm");
-    if (!isMarysFarm && expenses.length === 0) return;
-    if (!needsDec10CostSync(farm, expenses, vaccines)) return;
-
-    const syncKey = `kukutrack_dec10_v5_${farm.id}`;
-    try {
-      if (localStorage.getItem(syncKey)) return;
-      localStorage.setItem(syncKey, '1');
-    } catch {
-      // continue even if localStorage is unavailable
-    }
-
-    syncNov4Dec10Costs(farm.id, expenses, vaccines)
-      .then((count) => {
-        if (count > 0) {
-          showToast('Added chicks (KES 48,000) & transport/misc (KES 2,000)');
-        }
-      })
-      .catch(() => {
-        try {
-          localStorage.removeItem(syncKey);
-        } catch {
-          // ignore
-        }
-      });
-  }, [farm, expenses, vaccines, expensesLoaded, vaccinesLoaded]);
-
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#EEF2EE]">
-        <div className="flex flex-col items-center gap-3">
-          <HenLogoIcon className="w-14 h-14" />
-          <p className="text-base font-bold text-[#0A140C]">Opening KukuTrack...</p>
+      <div className="relative min-h-screen flex items-center justify-center bg-[#EAEFE8]">
+        <FarmWallpaper />
+        <div className="relative z-10 flex flex-col items-center gap-2.5">
+          <ChickToHenLoader className="w-28 h-28" />
+          <p className="text-base font-bold text-[#0F1A12]">Opening KukuTrack...</p>
         </div>
       </div>
     );
@@ -416,10 +387,11 @@ function KukuTrackShell() {
 
   if (loadingFarm && !farm) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#EEF2EE]">
-        <div className="flex flex-col items-center gap-3">
-          <HenLogoIcon className="w-14 h-14" />
-          <p className="text-base font-bold text-[#0A140C]">Loading farm records...</p>
+      <div className="relative min-h-screen flex items-center justify-center bg-[#EAEFE8]">
+        <FarmWallpaper />
+        <div className="relative z-10 flex flex-col items-center gap-2.5">
+          <ChickToHenLoader className="w-28 h-28" />
+          <p className="text-base font-bold text-[#0F1A12]">Loading farm records...</p>
         </div>
       </div>
     );
@@ -448,13 +420,13 @@ function KukuTrackShell() {
       <FarmWallpaper />
       <OfflineIndicator />
 
-      {/* Top Navigation Bar (Cohesive Agrarian Forest Green) */}
-      <header className="sticky top-0 z-30 h-14 bg-[#14532D] text-white border-b border-[#0E3D20]">
+      {/* Top Navigation Bar (Cohesive Agrarian Forest Green Gradient) */}
+      <header className="sticky top-0 z-30 h-14 bg-gradient-to-r from-[#196A3B] via-[#14532D] to-[#0D3A1F] text-white border-b border-[#0E3D20] shadow-[0_2px_10px_rgba(14,61,32,0.18)]">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => switchTab('home')}
-            className="flex items-center gap-2.5 text-lg font-bold font-display text-white whitespace-nowrap shrink-0"
+            className="flex items-center gap-2.5 text-lg font-bold font-display text-white whitespace-nowrap shrink-0 active:scale-95 transition-transform"
           >
             <HenLogoIcon className="w-9 h-9 shrink-0" />
             <span>KukuTrack</span>
@@ -466,21 +438,31 @@ function KukuTrackShell() {
                 key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
-                className={`min-h-[44px] px-2 text-sm font-bold whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                className={`relative min-h-[44px] px-2 text-sm font-bold whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === item.id
-                    ? 'border-[#FBBF24] text-white'
-                    : 'border-transparent text-white/80 hover:text-white'
+                    ? 'text-white'
+                    : 'text-white/80 hover:text-white'
                 }`}
               >
                 {item.label}
+                {activeTab === item.id && (
+                  <motion.span
+                    layoutId="desktop-nav-underline"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-[#FDE047] to-[#F59E0B]"
+                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                  />
+                )}
               </button>
             ))}
           </nav>
 
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-sm font-bold text-white transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+            onClick={() => {
+              setOpenRulesInSettings(false);
+              setSettingsOpen(true);
+            }}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-gradient-to-b from-white/20 to-white/10 hover:from-white/30 hover:to-white/15 active:scale-95 border border-white/30 text-sm font-bold text-white transition-all flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <Settings className="w-4 h-4 shrink-0" />
             <span>Settings &amp; PDF</span>
@@ -489,7 +471,15 @@ function KukuTrackShell() {
       </header>
 
       {/* Main Content Container */}
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-32 md:pb-14">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 pb-6">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          >
         {activeTab === 'home' && (
           <HomeTab
             farm={farm}
@@ -508,8 +498,6 @@ function KukuTrackShell() {
             onGoToFeed={() => switchTab('feed')}
             onGoToEggs={() => switchTab('eggs')}
             onToast={showToast}
-            needsDec10Sync={showDec10Sync}
-            onSyncDec10Costs={handleSyncDec10Costs}
           />
         )}
 
@@ -558,12 +546,34 @@ function KukuTrackShell() {
             onAddVaccine={() => setAddVaccineOpen(true)}
           />
         )}
+          </motion.div>
+        </AnimatePresence>
       </main>
+
+      {/* Subtle App Footer */}
+      <footer className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pb-[74px] md:pb-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setOpenRulesInSettings(true);
+            setSettingsOpen(true);
+          }}
+          className="w-full border-t border-[#C6DBC9]/70 py-1.5 flex items-center justify-between gap-2 text-[11px] leading-tight font-medium text-[#425446] hover:text-[#14532D] transition-colors text-left group"
+        >
+          <span className="truncate group-hover:underline">
+            Made by <strong className="font-bold text-[#0F1A12] group-hover:text-[#14532D]">Alpha Solutions</strong> · &copy;
+            2026
+          </span>
+          <span className="font-bold text-[#14532D] group-hover:underline whitespace-nowrap shrink-0">
+            Copyright &amp; Rules
+          </span>
+        </button>
+      </footer>
 
       {/* Mobile Bottom Thumb Navigation (Clean high-contrast outdoor bar) */}
       <nav
         aria-label="Primary mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#D0DDD2] pb-safe shadow-[0_-2px_10px_rgba(15,26,18,0.05)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-white to-white/95 backdrop-blur-md border-t border-[#D0DDD2] pb-safe shadow-[0_-4px_14px_rgba(15,26,18,0.06)]"
       >
         <div className="grid grid-cols-5 items-center h-16 px-1">
           {navItems.map((item) => {
@@ -573,14 +583,18 @@ function KukuTrackShell() {
                 key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
-                className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors ${
+                className={`relative min-h-[48px] h-full flex flex-col items-center justify-center gap-0.5 rounded-xl transition-all active:scale-95 ${
                   active
-                    ? 'text-[#14532D] font-extrabold bg-[#EEF5EF]'
+                    ? 'text-[#14532D] font-extrabold bg-gradient-to-b from-[#EDF6EE] to-[#E1EFE4]'
                     : 'text-[#425446] font-semibold hover:bg-[#F4F6F3]'
                 }`}
               >
                 {active && (
-                  <span className="absolute top-0 left-3 right-3 h-1 rounded-b-full bg-[#15803D]" />
+                  <motion.span
+                    layoutId="mobile-nav-pill"
+                    className="absolute top-0 left-3 right-3 h-1 rounded-b-full bg-gradient-to-r from-[#15803D] to-[#14532D]"
+                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                  />
                 )}
                 <span className={active ? 'transition-transform scale-105' : 'opacity-80'}>
                   {item.icon}
@@ -593,31 +607,42 @@ function KukuTrackShell() {
       </nav>
 
       {/* Floating Add Feed Action Button (WhatsApp-style bottom-right FAB) */}
-      <button
+      <motion.button
         type="button"
         onClick={() => setExpenseSheet({ open: true, editing: null, defaultCategory: 'feed' })}
         aria-label="Add Feed"
         title="Add Feed"
-        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-30 h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#14532D] hover:bg-[#0E3D20] active:scale-95 border-2 border-[#FDE68A]/70 text-white shadow-[0_8px_24px_rgba(15,26,18,0.28)] flex items-center justify-center transition-all"
+        initial={{ scale: 0.85, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        whileHover={{ scale: 1.07, y: -2 }}
+        whileTap={{ scale: 0.92 }}
+        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-30 h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-gradient-to-br from-[#1E7541] via-[#14532D] to-[#0B331B] border-2 border-[#FDE68A]/75 text-white shadow-[0_10px_26px_rgba(15,26,18,0.3)] flex items-center justify-center"
       >
         <FeedSackIcon className="w-8 h-8 sm:w-9 sm:h-9" />
         <span
-          className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-[#FBBF24] border-2 border-[#14532D] text-[#0F1A12] flex items-center justify-center shadow-xs"
+          className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-gradient-to-br from-[#FDE047] to-[#F59E0B] border-2 border-[#14532D] text-[#0F1A12] flex items-center justify-center shadow-xs"
           aria-hidden="true"
         >
           <Plus className="w-3.5 h-3.5 stroke-[3]" />
         </span>
-      </button>
+      </motion.button>
 
       {/* Toast Notification */}
-      {toastMsg && (
-        <div
-          role="status"
-          className="fixed bottom-36 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#0A140C] border-2 border-[#14532D] text-white px-4 py-2.5 text-sm font-bold shadow-lg whitespace-nowrap"
-        >
-          {toastMsg}
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            role="status"
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed bottom-36 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-gradient-to-r from-[#112416] to-[#0A140C] border-2 border-[#14532D] text-white px-4 py-2.5 text-sm font-bold shadow-lg whitespace-nowrap"
+          >
+            {toastMsg}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Action Sheets */}
       {inspectingExpense && (
@@ -694,17 +719,20 @@ function KukuTrackShell() {
           mortalityLogs={mortalityLogs}
           vaccines={vaccines}
           eggLogs={eggLogs}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => {
+            setSettingsOpen(false);
+            setOpenRulesInSettings(false);
+          }}
           onSelectFlock={(farmId, flockName) => {
             handleSelectFarm(farmId);
             setSettingsOpen(false);
+            setOpenRulesInSettings(false);
             setActiveTab('home');
             showToast(`Opened ${flockName}`);
           }}
           onSwitchFarm={handleSwitchFarm}
           onToast={showToast}
-          needsDec10Sync={showDec10Sync}
-          onSyncDec10Costs={handleSyncDec10Costs}
+          initialShowRules={openRulesInSettings}
         />
       )}
     </div>
@@ -713,8 +741,10 @@ function KukuTrackShell() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <KukuTrackShell />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <KukuTrackShell />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

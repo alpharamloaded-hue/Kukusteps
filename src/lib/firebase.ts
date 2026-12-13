@@ -39,11 +39,35 @@ export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const STORAGE_FARM_KEY = 'kukutrack_active_farm_id';
+const LEGACY_STORAGE_FARM_KEY = 'kukutrack_active_farm_id';
+const STORAGE_FARM_PREFIX = 'kukutrack_active_farm_uid_';
 
-export function clearActiveFarmStorage(): void {
+export function getStoredFarmIdForUser(uid: string): string | null {
+  if (!uid) return null;
   try {
-    localStorage.removeItem(STORAGE_FARM_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_FARM_KEY);
+    return localStorage.getItem(`${STORAGE_FARM_PREFIX}${uid}`);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredFarmIdForUser(uid: string, farmId: string): void {
+  if (!uid || !farmId) return;
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_FARM_KEY);
+    localStorage.setItem(`${STORAGE_FARM_PREFIX}${uid}`, farmId);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearStoredFarmIdForUser(uid?: string | null): void {
+  try {
+    localStorage.removeItem(LEGACY_STORAGE_FARM_KEY);
+    if (uid) {
+      localStorage.removeItem(`${STORAGE_FARM_PREFIX}${uid}`);
+    }
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const k = localStorage.key(i);
@@ -64,7 +88,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOutUser() {
-  clearActiveFarmStorage();
+  clearStoredFarmIdForUser(auth.currentUser?.uid);
   return firebaseSignOut(auth);
 }
 
@@ -158,6 +182,16 @@ export async function deriveFarmId(farmName: string, secretPin: string): Promise
   const normalizedName = farmName.trim().toLowerCase().replace(/\s+/g, ' ');
   const normalizedPin = secretPin.trim();
   const raw = `kukutrack-v1:${normalizedName}:${normalizedPin}`;
+  const encoded = new TextEncoder().encode(raw);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function deriveInviteHash(inviteCode: string, secretPin: string): Promise<string> {
+  const normalizedCode = inviteCode.trim().toUpperCase().replace(/\s+/g, '');
+  const normalizedPin = secretPin.trim();
+  const raw = `kukutrack-invite-v1:${normalizedCode}:${normalizedPin}`;
   const encoded = new TextEncoder().encode(raw);
   const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
   const hashArray = Array.from(new Uint8Array(hashBuffer));

@@ -75,8 +75,8 @@ export const ExpenseDetailSheet: React.FC<ExpenseDetailSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">Purchased Item</h3>
@@ -433,8 +433,8 @@ export const ExpenseSheet: React.FC<ExpenseSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">
@@ -897,8 +897,8 @@ export const MortalitySheet: React.FC<MortalitySheetProps> = ({ farm, onClose, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">Record Chick Loss</h3>
@@ -1062,8 +1062,8 @@ export const EggSheet: React.FC<EggSheetProps> = ({ farm, editing, onClose, onSa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] max-h-[92dvh] flex flex-col shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">
@@ -1298,8 +1298,8 @@ export const CompleteVaccineSheet: React.FC<CompleteVaccineSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">
@@ -1435,8 +1435,8 @@ export const AddVaccineSheet: React.FC<AddVaccineSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-white border-2 border-[#B7C4B8] shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl bg-gradient-to-b from-white to-[#F4F8F4] border-2 border-[#B7C4B8] shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#B7C4B8] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-[#C9D3CA]">
           <h3 className="text-lg font-bold font-display text-[#0A140C]">Add Vaccine Reminder</h3>

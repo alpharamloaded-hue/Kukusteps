@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -60,8 +61,6 @@ interface HomeTabProps {
   onGoToFeed: () => void;
   onGoToEggs: () => void;
   onToast: (msg: string) => void;
-  needsDec10Sync?: boolean;
-  onSyncDec10Costs?: () => Promise<void>;
 }
 
 export const HomeTab: React.FC<HomeTabProps> = ({
@@ -77,11 +76,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   onGoToFeed,
   onGoToEggs,
   onToast,
-  needsDec10Sync = false,
-  onSyncDec10Costs,
 }) => {
   const [recentTab, setRecentTab] = useState<'costs' | 'losses'>('costs');
-  const [syncingCosts, setSyncingCosts] = useState(false);
   const [confirmingLossId, setConfirmingLossId] = useState<string | null>(null);
   const [deletingLossId, setDeletingLossId] = useState<string | null>(null);
 
@@ -137,68 +133,40 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Missing Report Costs Banner */}
-      {needsDec10Sync && onSyncDec10Costs ? (
+      {/* Pending Cost Review Banner */}
+      {pendingCostItems.length > 0 && (
         <button
           type="button"
-          disabled={syncingCosts}
-          onClick={async () => {
-            setSyncingCosts(true);
-            try {
-              await onSyncDec10Costs();
-            } finally {
-              setSyncingCosts(false);
-            }
-          }}
-          className="w-full text-left rounded-2xl border border-[#E5C98B] bg-[#FFFBEB] p-4 flex items-center justify-between gap-3 hover:bg-[#FEF3C7] disabled:opacity-60 transition-colors"
+          onClick={() => onOpenEditCost(pendingCostItems[0])}
+          className="w-full text-left rounded-2xl border border-[#E5C98B] bg-gradient-to-r from-[#FFFDF5] via-[#FEF6D8] to-[#FDEBB2] p-4 flex items-center justify-between gap-3 hover:brightness-[0.98] hover:-translate-y-0.5 active:scale-[0.99] transition-all shadow-[0_6px_18px_-6px_rgba(180,83,9,0.14),0_2px_6px_-2px_rgba(15,26,18,0.05)] ring-1 ring-inset ring-white/75"
         >
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-6 h-6 text-[#B45309] shrink-0 mt-0.5" />
             <div>
               <p className="text-base font-bold text-[#0F1A12]">
-                {syncingCosts
-                  ? 'Updating farm costs...'
-                  : 'Update Missing Costs to KES 77,200'}
+                Add price for {pendingCostItems[0].title}
               </p>
               <p className="text-sm font-medium text-[#425446]">
-                Tap here to load Chicks (KES 48,000), Transport/Misc (KES 2,000), Feeds (KES 21,500),
-                Vaccines (KES 1,900), Multivitamin (KES 800) &amp; Charcoal (KES 3,000)
+                {formatDateShort(pendingCostItems[0].date)} · Tap here to enter exact KES paid
               </p>
             </div>
           </div>
           <ChevronRight className="w-6 h-6 text-[#B45309] shrink-0" />
         </button>
-      ) : (
-        pendingCostItems.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onOpenEditCost(pendingCostItems[0])}
-            className="w-full text-left rounded-2xl border border-[#E5C98B] bg-[#FFFBEB] p-4 flex items-center justify-between gap-3 hover:bg-[#FEF3C7] transition-colors"
-          >
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-6 h-6 text-[#B45309] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-base font-bold text-[#0F1A12]">
-                  Add price for {pendingCostItems[0].title}
-                </p>
-                <p className="text-sm font-medium text-[#425446]">
-                  {formatDateShort(pendingCostItems[0].date)} · Tap here to enter exact KES paid
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-6 h-6 text-[#B45309] shrink-0" />
-          </button>
-        )
       )}
 
       {/* Compact, Informative Bird Age Strip */}
-      <button
+      <motion.button
         type="button"
         onClick={onGoToFeed}
-        className="w-full text-left rounded-2xl border border-[#D0DDD2] bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-[#FAFBF9] transition-colors flex items-center justify-between gap-3"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        whileTap={{ scale: 0.99 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full text-left rounded-2xl border border-[#C6DBC9] bg-gradient-to-r from-[#FFFDF7] via-white to-[#EAF5EC] px-3.5 py-2.5 sm:px-4 sm:py-3 hover:to-[#E0F0E3] hover:-translate-y-0.5 transition-all flex items-center justify-between gap-3 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-[#FEF3C7] border border-[#E5C98B] flex items-center justify-center shrink-0">
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#FEF9E3] to-[#FDE68A] border border-[#E5C98B] flex items-center justify-center shrink-0 shadow-2xs">
             <ChickIcon className="w-7 h-7" />
           </div>
           <div className="min-w-0">
@@ -222,22 +190,26 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             Feed Guide
           </span>
           <span
-            className="h-8 w-8 rounded-full bg-[#14532D] text-white flex items-center justify-center shrink-0"
+            className="h-8 w-8 rounded-full bg-gradient-to-br from-[#1B6E3D] to-[#14532D] text-white flex items-center justify-center shrink-0 shadow-2xs"
             aria-hidden="true"
           >
             <ChevronRight className="w-4 h-4" />
           </span>
         </div>
-      </button>
+      </motion.button>
 
       {/* Simple, High-Readability Hero Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* Left Column: Simple Total Money Spent Card with Prominent Arrow Link */}
+        {/* Left Column: Simple Total Money Spent Card */}
         <div className="lg:col-span-6 flex flex-col">
-          <button
+          <motion.button
             type="button"
             onClick={onGoToCosts}
-            className="w-full h-full text-left bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 hover:bg-[#FAFBF9] transition-colors flex flex-col justify-between gap-5"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            whileTap={{ scale: 0.99 }}
+            transition={{ duration: 0.24, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full text-left bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 hover:border-[#14532D] hover:to-[#E4EFE5] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-8px_rgba(15,26,18,0.12),0_4px_10px_-3px_rgba(20,83,45,0.06)] transition-all flex flex-col justify-between gap-5 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -251,24 +223,29 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </div>
 
               <span
-                className="h-12 w-12 rounded-full bg-[#14532D] flex items-center justify-center shrink-0 text-white"
+                className="h-12 w-12 rounded-full bg-gradient-to-br from-[#1E7541] to-[#14532D] flex items-center justify-center shrink-0 text-white shadow-xs"
                 aria-hidden="true"
               >
                 <ChevronRight className="w-7 h-7" />
               </span>
             </div>
 
-            <div className="pt-3.5 border-t border-[#E4EBE4] flex items-center justify-between gap-3">
+            <div className="pt-3.5 border-t border-[#E6ECE7] flex items-center justify-between gap-3">
               <span className="text-base font-bold text-[#14532D]">
                 View costs, colors &amp; charts
               </span>
               <ArrowRight className="w-5 h-5 text-[#14532D] shrink-0" />
             </div>
-          </button>
+          </motion.button>
         </div>
 
-        {/* Right Column: Live Birds Hero Card */}
-        <section className="lg:col-span-6 bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+        {/* Right Column: Live Birds Card */}
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="lg:col-span-6 bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-base sm:text-lg font-bold text-[#425446]">Live birds</p>
@@ -282,7 +259,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                 Age: {calc.completedWeeks} wks {calc.remainderDays} days · {calc.stageName}
               </p>
             </div>
-            <div className="h-16 w-16 rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] flex items-center justify-center shrink-0">
+            <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-white to-[#E6F0E7] border border-[#D0DDD2] flex items-center justify-center shrink-0">
               <ChickIcon className="w-11 h-11" />
             </div>
           </div>
@@ -292,7 +269,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <button
               type="button"
               onClick={onGoToFeed}
-              className="text-left rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] p-4 hover:bg-[#FEF3C7]/60 transition-colors"
+              className="text-left rounded-2xl bg-gradient-to-br from-[#FFFDF4] via-[#FEF6DC] to-[#FDECB8] border border-[#E5DEC9] p-4 hover:brightness-[0.98] hover:-translate-y-[1px] active:scale-[0.985] transition-all shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60"
             >
               <p className="text-sm font-bold text-[#92400E]">Feed today</p>
               <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#0F1A12] mt-1 leading-none">
@@ -306,7 +283,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <button
               type="button"
               onClick={onGoToEggs}
-              className="text-left rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4 hover:bg-[#E7F2FA] transition-colors"
+              className="text-left rounded-2xl bg-gradient-to-br from-[#F7FBFF] via-[#ECF5FD] to-[#DDECF9] border border-[#C9DCEB] p-4 hover:brightness-[0.98] hover:-translate-y-[1px] active:scale-[0.985] transition-all shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60"
             >
               <p className="text-sm font-bold text-[#075985]">Eggs collected</p>
               <p className="text-2xl sm:text-3xl font-extrabold font-figures text-[#0F1A12] mt-1 leading-none">
@@ -323,7 +300,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <button
               type="button"
               onClick={() => onOpenAddCost('feed')}
-              className="min-h-[56px] rounded-2xl bg-[#14532D] text-white font-bold text-lg px-4 py-3 hover:bg-[#0E3D20] transition-colors flex items-center justify-center gap-2"
+              className="min-h-[56px] rounded-2xl bg-gradient-to-r from-[#1A6B3A] to-[#14532D] hover:from-[#14532D] hover:to-[#0C361C] active:scale-[0.985] text-white font-bold text-lg px-4 py-3 transition-all shadow-xs flex items-center justify-center gap-2"
             >
               <Plus className="w-6 h-6 shrink-0" />
               <span>Add Farm Cost</span>
@@ -331,17 +308,22 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             <button
               type="button"
               onClick={onOpenRecordLoss}
-              className="min-h-[56px] rounded-2xl border border-[#E4B8B8] bg-[#FDF4F4] text-[#B91C1C] font-bold text-lg px-4 py-3 hover:bg-[#FEE2E2] transition-colors flex items-center justify-center gap-2"
+              className="min-h-[56px] rounded-2xl border border-[#E4B8B8] bg-gradient-to-br from-[#FFF9F9] to-[#FDE8E8] hover:to-[#FAD4D4] active:scale-[0.985] text-[#B91C1C] font-bold text-lg px-4 py-3 transition-all flex items-center justify-center gap-2"
             >
               <MinusCircle className="w-6 h-6 shrink-0" />
               <span>Record Chick Loss</span>
             </button>
           </div>
-        </section>
+        </motion.section>
       </div>
 
       {/* Simple Recent Records Preview with Arrow Link to Full Costs Tab */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-4">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-4 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="text-xl font-bold font-display text-[#0F1A12]">Recent Records</h2>
 
@@ -496,7 +478,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </motion.section>
     </div>
   );
 };

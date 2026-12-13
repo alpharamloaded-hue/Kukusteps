@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import {
   Check,
-  Eye,
-  EyeOff,
+  ChevronDown,
+  Copy,
   FileDown,
   Lock,
   LogOut,
   Plus,
+  ShieldCheck,
   Unlock,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -21,9 +23,9 @@ import {
 } from '../types';
 import { downloadFarmReportPdf } from '../lib/pdfReport';
 import {
+  createFarmInvite,
   createFarmWithSeed,
   updateFarmSettings,
-  validateNewPinStrength,
 } from '../lib/farmService';
 import { auth, getUserFriendlyError, signOutUser } from '../lib/firebase';
 import {
@@ -35,6 +37,7 @@ import {
   todayIsoDate,
 } from '../lib/poultryStandards';
 import { PWAInstallButton } from './PWAInstallButton';
+import { CopyrightRulesContent } from './CopyrightRulesContent';
 
 interface SettingsModalProps {
   farm: FarmDoc;
@@ -47,8 +50,7 @@ interface SettingsModalProps {
   onSelectFlock: (farmId: string, flockName: string) => void;
   onSwitchFarm: () => void;
   onToast: (msg: string) => void;
-  needsDec10Sync?: boolean;
-  onSyncDec10Costs?: () => Promise<void>;
+  initialShowRules?: boolean;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -62,8 +64,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectFlock,
   onSwitchFarm,
   onToast,
-  needsDec10Sync = false,
-  onSyncDec10Costs,
+  initialShowRules = false,
 }) => {
   const [name, setName] = useState(farm.name);
   const [arrivalDate, setArrivalDate] = useState(farm.arrivalDate);
@@ -88,9 +89,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [newFlockTrayPrice, setNewFlockTrayPrice] = useState(
     formatInputWithCommas(String(farm.trayPriceKes || 380), false)
   );
-  const [newFlockPin, setNewFlockPin] = useState('');
-  const [showNewPin, setShowNewPin] = useState(false);
   const [newFlockError, setNewFlockError] = useState('');
+  const [activeInvite, setActiveInvite] = useState<{ inviteCode: string; pin: string } | null>(
+    null
+  );
+  const [showRules, setShowRules] = useState(initialShowRules);
+  const rulesRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (initialShowRules) {
+      setShowRules(true);
+      requestAnimationFrame(() => {
+        rulesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+  }, [initialShowRules]);
 
   const isOwner = Boolean(auth.currentUser?.uid && auth.currentUser.uid === farm.ownerUid);
 
@@ -121,16 +134,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
     setBusy(true);
     try {
-      await updateFarmSettings(farm.id, { inviteLocked: !farm.inviteLocked });
+      const nextLocked = !farm.inviteLocked;
+      await updateFarmSettings(farm.id, { inviteLocked: nextLocked });
+      if (nextLocked) {
+        setActiveInvite(null);
+      }
       onToast(
-        !farm.inviteLocked
+        nextLocked
           ? 'Farm locked — no new devices can join'
-          : 'Farm unlocked — partners can join with Farm Name & PIN'
+          : 'Farm unlocked — create a Partner Invite below to share access'
       );
     } catch (err) {
       onToast(getUserFriendlyError(err, 'Could not update lock setting.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCreatePartnerInvite = async () => {
+    if (!isOwner) {
+      onToast('Only the farm owner can invite partners.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const invite = await createFarmInvite(farm.id);
+      setActiveInvite(invite);
+      onToast('Partner Invite Code created');
+    } catch (err) {
+      onToast(getUserFriendlyError(err, 'Could not create partner invite.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!activeInvite) return;
+    const text = `Join "${farm.name}" on KukuTrack\nInvite Code: ${activeInvite.inviteCode}\nSecret PIN: ${activeInvite.pin}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast('Copied Invite Code & PIN');
+    } catch {
+      onToast('Copy manually from the box above');
     }
   };
 
@@ -148,11 +193,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setNewFlockError('Enter how many chicks you bought (at least 1).');
       return;
     }
-    const pinIssue = validateNewPinStrength(newFlockPin);
-    if (pinIssue) {
-      setNewFlockError(pinIssue);
-      return;
-    }
     const parsedCost = newFlockChickCost.trim()
       ? Math.max(0, parseCommaNumber(newFlockChickCost) || 0)
       : 0;
@@ -162,14 +202,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const newFarmId = await createFarmWithSeed({
         farmName: trimmedName,
-        pin: newFlockPin,
         arrivalDate: newFlockArrival || todayIsoDate(),
         initialChicks: parsedCount,
         currentLiveChicks: parsedCount,
         trayPriceKes: parsedTray,
-        seedWithNov4Flock: false,
         chicksCostKes: parsedCost,
-        existingFarmIds: flocksList.map((f) => f.id),
       });
       onSelectFlock(newFarmId, trimmedName);
     } catch (err) {
@@ -227,8 +264,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-[#D0DDD2] max-h-[92dvh] flex flex-col shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-white to-[#F4F8F4] border border-[#D0DDD2] max-h-[92dvh] flex flex-col shadow-xl animate-sheet-up">
         <div className="w-10 h-1.5 bg-[#D0DDD2] rounded-full mx-auto my-2.5 sm:hidden" />
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E4EBE4]">
           <h3 className="text-lg font-bold font-display text-[#0F1A12]">
@@ -405,29 +442,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-[#425446] mb-1">
-                    Secret Sync PIN (for family phones, min 6 characters)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showNewPin ? 'text' : 'password'}
-                      value={newFlockPin}
-                      onChange={(e) => setNewFlockPin(e.target.value)}
-                      placeholder="Enter 6+ digits or letters"
-                      className="w-full min-h-[44px] rounded-xl border border-[#8EA391] bg-white pl-3 pr-11 text-base font-bold font-figures text-[#0F1A12] focus:outline-none focus:border-[#14532D]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPin((s) => !s)}
-                      className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-[#425446]"
-                      aria-label={showNewPin ? 'Hide PIN' : 'Show PIN'}
-                    >
-                      {showNewPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
                 {newFlockError && (
                   <p className="text-sm font-bold text-[#B91C1C] bg-[#FDF4F4] border border-[#ECCACA] rounded-xl p-2.5">
                     {newFlockError}
@@ -466,33 +480,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
 
-          {needsDec10Sync && onSyncDec10Costs && (
-            <div className="rounded-2xl bg-[#FFFBEB] border border-[#E5C98B] p-4 space-y-2.5">
-              <h4 className="text-sm font-extrabold text-[#0F1A12]">
-                Missing Farm Costs Detected
-              </h4>
-              <p className="text-xs font-medium text-[#425446]">
-                Load Chicks (KES 48,000), Transport/Misc (KES 2,000), Feeds (KES 21,500), Vaccines
-                (KES 1,900), Multivitamin (KES 800), and Charcoal (KES 3,000) to match KES 77,200.
-              </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await onSyncDec10Costs();
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                className="w-full min-h-[48px] rounded-xl bg-[#B45309] text-white font-bold text-sm px-4 py-2.5 hover:bg-[#92400E] disabled:opacity-60 transition-colors"
-              >
-                Update All Costs to KES 77,200
-              </button>
-            </div>
-          )}
-
           {/* Install on Phone */}
           <div className="space-y-2">
             <h4 className="text-sm font-bold text-[#0F1A12]">Phone App Installation</h4>
@@ -512,41 +499,92 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <p className="text-sm font-medium text-[#425446]">
-              To sync another phone (e.g., a family member or farm manager): open KukuTrack on
-              their phone, sign in with Google, tap <strong>Join Existing Farm</strong>, and enter{' '}
-              <strong>{farm.name}</strong> + your Secret PIN.
+              Only users inside this farm can see its records. To add a trusted partner or second
+              phone, generate a one-time Invite Code below, then lock the farm once they join.
             </p>
 
             {isOwner ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleToggleLock}
-                className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border transition-colors flex items-center justify-center gap-2 ${
-                  farm.inviteLocked
-                    ? 'bg-[#FFFBEB] border-[#E5C98B] text-[#92400E]'
-                    : 'bg-[#F4F7F4] border-[#D0DDD2] text-[#0F1A12] hover:bg-[#E9EFE8]'
-                }`}
-              >
-                {farm.inviteLocked ? (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    <span>Farm Locked (Tap to Allow New Device)</span>
-                  </>
-                ) : (
-                  <>
-                    <Unlock className="w-4 h-4" />
-                    <span>Lock Farm Now (Block New Devices)</span>
-                  </>
+              <div className="space-y-2.5">
+                {activeInvite && !farm.inviteLocked && (
+                  <div className="rounded-xl bg-[#EEF6EF] border border-[#B7D4BC] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wide text-[#14532D]">
+                        Partner Invite Ready
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopyInvite}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#14532D] hover:underline"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div className="rounded-lg bg-white border border-[#D0DDD2] px-3 py-2">
+                        <p className="text-[11px] font-semibold text-[#425446]">Invite Code</p>
+                        <p className="font-extrabold font-figures text-[#0F1A12]">
+                          {activeInvite.inviteCode}
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white border border-[#D0DDD2] px-3 py-2">
+                        <p className="text-[11px] font-semibold text-[#425446]">Secret PIN</p>
+                        <p className="font-extrabold font-figures text-[#0F1A12]">
+                          {activeInvite.pin}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-xs font-medium text-[#425446]">
+                      On your partner&apos;s phone: sign in with Google, tap{' '}
+                      <strong>Join Existing Farm</strong>, and enter this Invite Code &amp; PIN.
+                    </p>
+                  </div>
                 )}
-              </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCreatePartnerInvite}
+                  className="w-full min-h-[48px] rounded-xl bg-[#14532D] text-white font-bold text-sm px-4 py-2.5 hover:bg-[#0E3D20] disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>
+                    {activeInvite && !farm.inviteLocked
+                      ? 'Generate New Partner Invite Code'
+                      : 'Unlock & Create Partner Invite'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleToggleLock}
+                  className={`w-full min-h-[48px] rounded-xl font-bold text-sm px-4 py-2.5 border transition-colors flex items-center justify-center gap-2 ${
+                    farm.inviteLocked
+                      ? 'bg-[#FFFBEB] border-[#E5C98B] text-[#92400E]'
+                      : 'bg-[#F4F7F4] border-[#D0DDD2] text-[#0F1A12] hover:bg-[#E9EFE8]'
+                  }`}
+                >
+                  {farm.inviteLocked ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Farm Locked &amp; Private (Tap to Unlock)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Unlock className="w-4 h-4" />
+                      <span>Lock Farm Now (Block New Devices)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             ) : (
               <div className="rounded-xl bg-[#F4F7F4] border border-[#D0DDD2] px-3.5 py-2.5 text-xs font-semibold text-[#425446] flex items-center gap-2">
                 {farm.inviteLocked ? <Lock className="w-4 h-4 shrink-0" /> : <Unlock className="w-4 h-4 shrink-0" />}
                 <span>
                   {farm.inviteLocked
                     ? 'This farm is locked by the owner (no new devices can join).'
-                    : 'Only the farm owner can lock or unlock device joins.'}
+                    : 'Only the farm owner can invite partners or lock device joins.'}
                 </span>
               </div>
             )}
@@ -643,6 +681,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
+          {/* Copyright & Farm App Rules */}
+          <div
+            ref={rulesRef}
+            className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] overflow-hidden"
+          >
+            <button
+              type="button"
+              onClick={() => setShowRules((s) => !s)}
+              aria-expanded={showRules}
+              className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[#E9EFE8] transition-colors"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck className="w-5 h-5 text-[#14532D] shrink-0" />
+                <div className="min-w-0">
+                  <h4 className="text-sm sm:text-base font-bold text-[#0F1A12]">
+                    Copyright &amp; App Rules
+                  </h4>
+                  <p className="text-xs font-medium text-[#425446] truncate">
+                    &copy; 2026 Alpha Solutions · Farm &amp; veterinary use rules
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                className={`w-5 h-5 text-[#425446] shrink-0 transition-transform duration-200 ${
+                  showRules ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showRules && (
+              <div className="px-4 pb-4 pt-2 border-t border-[#DCE6DD] bg-white/80">
+                <CopyrightRulesContent />
+              </div>
+            )}
+          </div>
+
           {/* Switch Farm / Sign Out */}
           <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E4EBE4]">
             <button
@@ -663,7 +737,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="pt-1 flex items-center justify-between gap-3 text-xs font-medium text-[#425446]">
-            <span>KukuTrack</span>
+            <span>Made by Alpha Solutions · &copy; 2026</span>
             <button
               type="button"
               onClick={async () => {

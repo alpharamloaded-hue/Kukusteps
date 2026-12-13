@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion } from 'motion/react';
 import { FarmDoc } from '../types';
 import {
   COMMERCIAL_LAYERS_FEED_TABLE,
@@ -20,7 +21,12 @@ export const FeedTab: React.FC<FeedTabProps> = ({ farm, onOpenAddFeedCost }) => 
   return (
     <div className="space-y-6">
       {/* Daily Ration Hero */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl p-5 sm:p-6 space-y-5">
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-gradient-to-br from-white via-[#FCFDFB] to-[#EEF5EE] border border-[#C6DBC9] rounded-3xl p-5 sm:p-6 space-y-5 shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-bold text-[#425446]">
@@ -37,25 +43,25 @@ export const FeedTab: React.FC<FeedTabProps> = ({ farm, onOpenAddFeedCost }) => 
               {calc.currentWeekNumber}) · {calc.gramsPerBird}g per bird
             </p>
           </div>
-          <div className="h-16 w-16 rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] flex items-center justify-center shrink-0">
+          <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#FFFDF4] to-[#FDEEC4] border border-[#E5C98B] flex items-center justify-center shrink-0 shadow-2xs">
             <FeedSackIcon className="w-11 h-11" />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[#E4EBE4]">
-          <div className="rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[#DCE6DD]">
+          <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF4] via-[#FEF6DC] to-[#FDECB8] border border-[#E5DEC9] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#92400E]">Morning Feed (7:00 AM)</p>
             <p className="text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               {calc.morningKg.toFixed(1)} kg
             </p>
           </div>
-          <div className="rounded-2xl bg-[#FFFBF0] border border-[#E5DEC9] p-4">
+          <div className="rounded-2xl bg-gradient-to-br from-[#FFFDF4] via-[#FEF6DC] to-[#FDECB8] border border-[#E5DEC9] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#92400E]">Afternoon Feed (3:00 PM)</p>
             <p className="text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               {calc.afternoonKg.toFixed(1)} kg
             </p>
           </div>
-          <div className="rounded-2xl bg-[#F3F8FC] border border-[#C9DCEB] p-4">
+          <div className="rounded-2xl bg-gradient-to-br from-[#F7FBFF] via-[#ECF5FD] to-[#DDECF9] border border-[#C9DCEB] p-4 shadow-[0_2px_8px_-3px_rgba(15,26,18,0.07)] ring-1 ring-inset ring-white/60">
             <p className="text-sm font-bold text-[#075985]">Clean Water Needed</p>
             <p className="text-3xl font-extrabold font-figures text-[#0F1A12] mt-1">
               ~{calc.waterLitersEstimate} Liters
@@ -63,7 +69,7 @@ export const FeedTab: React.FC<FeedTabProps> = ({ farm, onOpenAddFeedCost }) => 
           </div>
         </div>
 
-        <div className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl bg-gradient-to-r from-[#F4F8F4] to-[#E6F1E7] border border-[#C6DBC9] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-base sm:text-lg font-bold text-[#0F1A12]">
               Stage Now: {calc.stageName} ({calc.feedType})
@@ -77,16 +83,21 @@ export const FeedTab: React.FC<FeedTabProps> = ({ farm, onOpenAddFeedCost }) => 
           <button
             type="button"
             onClick={onOpenAddFeedCost}
-            className="min-h-[52px] px-5 py-3 rounded-xl bg-[#14532D] text-white font-bold text-base hover:bg-[#0E3D20] transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[52px] px-5 py-3 rounded-xl bg-gradient-to-r from-[#1A6B3A] to-[#14532D] hover:from-[#14532D] hover:to-[#0C361C] active:scale-[0.98] text-white font-bold text-base transition-all shadow-xs whitespace-nowrap shrink-0"
           >
             Record Feed Purchase
           </button>
         </div>
-      </section>
+      </motion.section>
 
       {/* Age-by-Age Kenyan Layers Chart — Payslip-Inspired Crisp Grid */}
-      <section className="bg-white border border-[#D0DDD2] rounded-3xl overflow-hidden">
-        <div className="bg-[#14532D] border-b border-[#0E3D20] px-4 sm:px-5 py-4 text-white">
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+        className="bg-white border border-[#C6DBC9] rounded-3xl overflow-hidden shadow-[0_6px_18px_-6px_rgba(15,26,18,0.09),0_2px_6px_-2px_rgba(20,83,45,0.04)] ring-1 ring-inset ring-white/80"
+      >
+        <div className="bg-gradient-to-r from-[#196A3B] via-[#14532D] to-[#0E3D20] border-b border-[#0E3D20] px-4 sm:px-5 py-4 text-white">
           <h2 className="text-xl font-bold font-display text-white">
             Layers Weekly Feed Guide ({farm.currentLiveChicks} Birds)
           </h2>
@@ -156,7 +167,7 @@ export const FeedTab: React.FC<FeedTabProps> = ({ farm, onOpenAddFeedCost }) => 
               })}
             </tbody>
           </table>
-      </section>
+      </motion.section>
     </div>
   );
 };

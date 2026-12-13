@@ -20,13 +20,15 @@ import {
   VaccineDoc,
   VaccineStatus,
 } from '../types';
-import { auth, db, deriveFarmId, handleFirestoreError, OperationType } from './firebase';
 import {
-  DEFAULT_SEED_EXPENSES,
-  DEFAULT_SEED_MORTALITY,
-  DEFAULT_SEED_VACCINES,
-  generateLayerVaccinesForArrival,
-} from './poultryStandards';
+  auth,
+  db,
+  deriveFarmId,
+  deriveInviteHash,
+  handleFirestoreError,
+  OperationType,
+} from './firebase';
+import { generateLayerVaccinesForArrival } from './poultryStandards';
 
 function clampString(val: string, max: number): string {
   // Strip ASCII control characters before trimming and clamping
@@ -85,33 +87,44 @@ function makeDocId(prefix: string): string {
   return `${prefix}_${Date.now()}_${hex}`;
 }
 
+function generateReadableInviteCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let part1 = '';
+  let part2 = '';
+  for (let i = 0; i < 4; i += 1) {
+    part1 += alphabet[bytes[i] % alphabet.length];
+    part2 += alphabet[bytes[i + 4] % alphabet.length];
+  }
+  return `KT-${part1}-${part2}`;
+}
+
+function generateRandomInvitePin(): string {
+  const bytes = new Uint32Array(1);
+  crypto.getRandomValues(bytes);
+  const sixDigits = 100000 + (bytes[0] % 900000);
+  return String(sixDigits);
+}
+
 let failedJoinAttempts = 0;
 let joinBlockedUntilMs = 0;
 
 export async function createFarmWithSeed(params: {
   farmName: string;
-  pin: string;
   arrivalDate: string;
   initialChicks: number;
   currentLiveChicks: number;
   trayPriceKes: number;
-  seedWithNov4Flock: boolean;
   chicksCostKes?: number;
-  existingFarmIds?: string[];
 }): Promise<string> {
   const user = requireVerifiedUser();
 
   const safeName = clampString(params.farmName, SCHEMA_LIMITS.farmNameMax);
   if (!safeName) throw new Error('Flock or farm name is required.');
-  const pinIssue = validateNewPinStrength(params.pin);
-  if (pinIssue) throw new Error(pinIssue);
 
-  const farmId = await deriveFarmId(safeName, params.pin);
-  if (params.existingFarmIds && params.existingFarmIds.includes(farmId)) {
-    throw new Error(
-      'You already have a flock with that exact name and PIN. Choose a different flock name (for example, Batch 2).'
-    );
-  }
+  // Every new farm gets an isolated random UUID and is strictly private (locked) by default.
+  const farmId = makeDocId('farm');
   const farmRef = doc(db, 'farms', farmId);
 
   const safeInitial = clampFiniteInt(params.initialChicks, 1, 50000, 300);
@@ -131,147 +144,134 @@ export async function createFarmWithSeed(params: {
       trayPriceKes: safeTrayPrice,
       ownerUid: user.uid,
       memberUids: [user.uid],
-      inviteLocked: false,
+      inviteLocked: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    const msg = error instanceof Error ? error.message.toLowerCase() : '';
-    if (msg.includes('permission')) {
-      throw new Error(
-        'A farm with that exact Name and PIN already exists. Use a unique Farm Name and PIN, or switch to Join Existing Farm.'
-      );
-    }
     handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}`);
   }
 
-  if (params.seedWithNov4Flock) {
-    const batch = writeBatch(db);
+  const batch = writeBatch(db);
+  const safeChicksCost = Math.max(0, Math.min(10000000, Number(params.chicksCostKes) || 0));
 
-    for (const exp of DEFAULT_SEED_EXPENSES) {
-      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
-      batch.set(expRef, {
-        category: exp.category,
-        title: clampString(exp.title, SCHEMA_LIMITS.titleMax),
-        amountKes: exp.amountKes,
-        quantityLabel: clampString(exp.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
-        date: exp.date,
-        notes: clampString(exp.notes, SCHEMA_LIMITS.notesMax),
-        needsCostReview: exp.needsCostReview,
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
+  if (safeChicksCost > 0) {
+    const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
+    batch.set(expRef, {
+      category: 'chicks',
+      title: clampString(`${safeInitial} Layer Chicks`, SCHEMA_LIMITS.titleMax),
+      amountKes: safeChicksCost,
+      quantityLabel: clampString(`${safeInitial} chicks`, SCHEMA_LIMITS.quantityLabelMax),
+      date: safeArrival,
+      notes: clampString(`Initial purchase of ${safeInitial} layer chicks`, SCHEMA_LIMITS.notesMax),
+      needsCostReview: false,
+      createdByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
 
-    for (const mort of DEFAULT_SEED_MORTALITY) {
-      const mortRef = doc(db, 'farms', farmId, 'mortalityLogs', makeDocId('mort'));
-      batch.set(mortRef, {
-        date: mort.date,
-        countDied: mort.countDied,
-        reason: clampString(mort.reason, SCHEMA_LIMITS.reasonMax),
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-      });
-    }
+  const flockVaccines = generateLayerVaccinesForArrival(safeArrival);
+  for (const vax of flockVaccines) {
+    const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${vax.orderIndex}`);
+    batch.set(vaxRef, {
+      orderIndex: vax.orderIndex,
+      name: clampString(vax.name, SCHEMA_LIMITS.titleMax),
+      stageLabel: clampString(vax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
+      scheduledDate: vax.scheduledDate,
+      status: vax.status,
+      costKes: vax.costKes,
+      method: clampString(vax.method, SCHEMA_LIMITS.methodMax),
+      completedDate: vax.completedDate,
+      notes: clampString(vax.notes, SCHEMA_LIMITS.notesMax),
+      createdByUid: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
 
-    for (const vax of DEFAULT_SEED_VACCINES) {
-      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${vax.orderIndex}`);
-      batch.set(vaxRef, {
-        orderIndex: vax.orderIndex,
-        name: clampString(vax.name, SCHEMA_LIMITS.titleMax),
-        stageLabel: clampString(vax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
-        scheduledDate: vax.scheduledDate,
-        status: vax.status,
-        costKes: vax.costKes,
-        method: clampString(vax.method, SCHEMA_LIMITS.methodMax),
-        completedDate: vax.completedDate,
-        notes: clampString(vax.notes, SCHEMA_LIMITS.notesMax),
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/seed`);
-    }
-  } else {
-    const batch = writeBatch(db);
-    const safeChicksCost = Math.max(0, Math.min(10000000, Number(params.chicksCostKes) || 0));
-
-    if (safeChicksCost > 0) {
-      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
-      batch.set(expRef, {
-        category: 'chicks',
-        title: clampString(`${safeInitial} Layer Chicks`, SCHEMA_LIMITS.titleMax),
-        amountKes: safeChicksCost,
-        quantityLabel: clampString(`${safeInitial} chicks`, SCHEMA_LIMITS.quantityLabelMax),
-        date: safeArrival,
-        notes: clampString(`Initial purchase of ${safeInitial} layer chicks`, SCHEMA_LIMITS.notesMax),
-        needsCostReview: false,
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    const flockVaccines = generateLayerVaccinesForArrival(safeArrival);
-    for (const vax of flockVaccines) {
-      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${vax.orderIndex}`);
-      batch.set(vaxRef, {
-        orderIndex: vax.orderIndex,
-        name: clampString(vax.name, SCHEMA_LIMITS.titleMax),
-        stageLabel: clampString(vax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
-        scheduledDate: vax.scheduledDate,
-        status: vax.status,
-        costKes: vax.costKes,
-        method: clampString(vax.method, SCHEMA_LIMITS.methodMax),
-        completedDate: vax.completedDate,
-        notes: clampString(vax.notes, SCHEMA_LIMITS.notesMax),
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/flockInit`);
-    }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/flockInit`);
   }
 
   return farmId;
 }
 
-export async function joinFarmByPin(farmName: string, pin: string): Promise<string> {
+export async function createFarmInvite(
+  farmId: string,
+  customPin?: string
+): Promise<{ inviteCode: string; pin: string }> {
+  const user = requireVerifiedUser();
+  const pin = customPin?.trim() ? customPin.trim() : generateRandomInvitePin();
+  const pinIssue = validateNewPinStrength(pin);
+  if (pinIssue) throw new Error(pinIssue);
+
+  const inviteCode = generateReadableInviteCode();
+  const inviteHash = await deriveInviteHash(inviteCode, pin);
+
+  const farmRef = doc(db, 'farms', farmId);
+  const inviteRef = doc(db, 'farmInvites', inviteHash);
+
+  try {
+    await updateDoc(farmRef, {
+      inviteLocked: false,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(inviteRef, {
+      farmId,
+      ownerUid: user.uid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `farmInvites/${inviteHash}`);
+  }
+
+  return { inviteCode, pin };
+}
+
+export async function joinFarmByPin(farmNameOrInviteCode: string, pin: string): Promise<string> {
   const user = requireVerifiedUser();
 
   const nowMs = Date.now();
   if (nowMs < joinBlockedUntilMs) {
     const secs = Math.max(1, Math.ceil((joinBlockedUntilMs - nowMs) / 1000));
-    throw new Error(`Too many wrong PIN attempts. Wait ${secs} second(s) and try again.`);
+    throw new Error(`Too many wrong attempts. Wait ${secs} second(s) and try again.`);
   }
 
-  const safeName = clampString(farmName, SCHEMA_LIMITS.farmNameMax);
-  if (!safeName || pin.trim().length < 4) {
-    throw new Error('Enter both the Farm Name and Secret PIN (at least 4 characters).');
+  const safeInput = clampString(farmNameOrInviteCode, SCHEMA_LIMITS.farmNameMax);
+  if (!safeInput || pin.trim().length < 4) {
+    throw new Error('Enter the Farm Invite Code (or Farm Name) and Secret PIN.');
   }
 
-  const farmId = await deriveFarmId(safeName, pin);
-  const farmRef = doc(db, 'farms', farmId);
+  // 1. Check invite-hash lookup first (used for all isolated UUID farms)
+  let resolvedFarmId: string | null = null;
+  try {
+    const inviteHash = await deriveInviteHash(safeInput, pin);
+    const inviteSnap = await getDoc(doc(db, 'farmInvites', inviteHash));
+    if (inviteSnap.exists()) {
+      const inviteData = inviteSnap.data();
+      if (typeof inviteData.farmId === 'string' && inviteData.farmId.length > 0) {
+        resolvedFarmId = inviteData.farmId;
+      }
+    }
+  } catch {
+    // Ignore invite lookup miss and fallback to legacy farm ID derivation if applicable
+  }
+
+  // 2. Fallback to legacy deterministic farm ID (for farms created prior to UUID isolation)
+  const targetFarmId = resolvedFarmId ?? (await deriveFarmId(safeInput, pin));
+  const farmRef = doc(db, 'farms', targetFarmId);
 
   try {
     const existingSnap = await getDoc(farmRef);
     if (existingSnap.exists()) {
       failedJoinAttempts = 0;
       joinBlockedUntilMs = 0;
-      return farmId;
+      return targetFarmId;
     }
-    throw new Error('No farm found with that Farm Name and PIN.');
+    throw new Error('No farm found with that Invite Code / Name and PIN.');
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
     if (msg.includes('no farm found')) {
@@ -290,7 +290,7 @@ export async function joinFarmByPin(farmName: string, pin: string): Promise<stri
       });
       failedJoinAttempts = 0;
       joinBlockedUntilMs = 0;
-      return farmId;
+      return targetFarmId;
     } catch (joinErr) {
       failedJoinAttempts += 1;
       if (failedJoinAttempts >= 3) {
@@ -299,11 +299,11 @@ export async function joinFarmByPin(farmName: string, pin: string): Promise<stri
       }
       const joinMsg = joinErr instanceof Error ? joinErr.message.toLowerCase() : '';
       if (joinMsg.includes('not-found') || joinMsg.includes('no document to update')) {
-        throw new Error('No farm found. Check the Farm Name and Secret PIN with the farm owner.');
+        throw new Error('No farm found. Check the Invite Code and Secret PIN with the farm owner.');
       }
       if (joinMsg.includes('permission')) {
         throw new Error(
-          'Could not join: either the Farm Name/PIN is wrong, or the farm owner locked new joins.'
+          'Could not join: either the Invite Code / PIN is wrong, or the farm owner has locked new joins.'
         );
       }
       throw new Error('Could not connect to farm. Please check your internet and try again.');
@@ -652,232 +652,6 @@ export async function updateFarmSettings(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}`);
   }
-}
-
-const OLD_SEED_FEED_AMOUNTS: Record<string, number[]> = {
-  '2026-11-18': [4600],
-  '2026-12-08': [0],
-};
-
-const OLD_SEED_VACCINE_AMOUNTS: Record<string, number[]> = {
-  '2026-11-06': [500],
-  '2026-11-16': [550],
-  '2026-11-24': [550],
-  '2026-12-02': [350],
-};
-
-function findMatchingExpense(
-  expenses: ExpenseDoc[],
-  seed: (typeof DEFAULT_SEED_EXPENSES)[number]
-): ExpenseDoc | undefined {
-  if (seed.category === 'chicks') {
-    return expenses.find(
-      (e) =>
-        (e.category === 'chicks' || e.category === 'extra') &&
-        e.title.toLowerCase().includes('chick')
-    );
-  }
-
-  if (seed.category === 'extra') {
-    const seedTitle = seed.title.toLowerCase();
-    if (seedTitle.includes('charcoal')) {
-      return expenses.find(
-        (e) => e.category === 'extra' && e.title.toLowerCase().includes('charcoal')
-      );
-    }
-    if (seedTitle.includes('transport') || seedTitle.includes('misc')) {
-      return expenses.find(
-        (e) =>
-          e.category === 'extra' &&
-          (e.title.toLowerCase().includes('transport') || e.title.toLowerCase().includes('misc'))
-      );
-    }
-  }
-
-  const byCategoryAndDate = expenses.find(
-    (e) => e.category === seed.category && e.date === seed.date
-  );
-  if (byCategoryAndDate) return byCategoryAndDate;
-
-  if (seed.category === 'medicine' && seed.title.toLowerCase().includes('multivitamin')) {
-    return expenses.find(
-      (e) => e.category === 'medicine' && e.title.toLowerCase().includes('multivitamin')
-    );
-  }
-  return undefined;
-}
-
-export function needsDec10CostSync(
-  farm: FarmDoc,
-  expenses: ExpenseDoc[],
-  vaccines: VaccineDoc[]
-): boolean {
-  const isTargetFlock =
-    farm.arrivalDate === '2026-11-04' ||
-    farm.name.trim().toLowerCase().includes("mary's farm");
-  if (!isTargetFlock) {
-    return false;
-  }
-
-  for (const seed of DEFAULT_SEED_EXPENSES) {
-    const match = findMatchingExpense(expenses, seed);
-    if (!match) return true;
-    if (seed.category === 'feed') {
-      const oldList = OLD_SEED_FEED_AMOUNTS[seed.date] || [];
-      if (oldList.includes(match.amountKes) || match.needsCostReview) return true;
-    }
-    if (seed.category === 'vaccine') {
-      const oldList = OLD_SEED_VACCINE_AMOUNTS[seed.date] || [];
-      if (oldList.includes(match.amountKes)) return true;
-    }
-    if (seed.category === 'chicks' && match.category !== 'chicks') {
-      return true;
-    }
-    if (
-      seed.category === 'extra' &&
-      seed.title.toLowerCase().includes('charcoal') &&
-      match.date === '2026-12-10'
-    ) {
-      return true;
-    }
-  }
-
-  for (const seedVax of DEFAULT_SEED_VACCINES.slice(0, 4)) {
-    const matchVax = vaccines.find((v) => v.orderIndex === seedVax.orderIndex);
-    if (matchVax && matchVax.costKes !== seedVax.costKes) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-export async function syncNov4Dec10Costs(
-  farmId: string,
-  currentExpenses: ExpenseDoc[],
-  currentVaccines: VaccineDoc[]
-): Promise<number> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Not signed in');
-
-  const batch = writeBatch(db);
-  let changesCount = 0;
-
-  for (const seed of DEFAULT_SEED_EXPENSES) {
-    const match = findMatchingExpense(currentExpenses, seed);
-    if (!match) {
-      const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
-      batch.set(expRef, {
-        category: seed.category,
-        title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
-        amountKes: seed.amountKes,
-        quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
-        date: seed.date,
-        notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
-        needsCostReview: false,
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      changesCount += 1;
-      continue;
-    }
-
-    if (seed.category === 'feed') {
-      const oldList = OLD_SEED_FEED_AMOUNTS[seed.date] || [];
-      if (oldList.includes(match.amountKes) || match.needsCostReview) {
-        const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
-        batch.update(expRef, {
-          category: seed.category,
-          title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
-          amountKes: seed.amountKes,
-          quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
-          date: seed.date,
-          notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
-          needsCostReview: false,
-          updatedAt: serverTimestamp(),
-        });
-        changesCount += 1;
-      }
-    } else if (seed.category === 'vaccine') {
-      const oldList = OLD_SEED_VACCINE_AMOUNTS[seed.date] || [];
-      if (oldList.includes(match.amountKes)) {
-        const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
-        batch.update(expRef, {
-          category: seed.category,
-          title: clampString(seed.title, SCHEMA_LIMITS.titleMax),
-          amountKes: seed.amountKes,
-          quantityLabel: clampString(seed.quantityLabel, SCHEMA_LIMITS.quantityLabelMax),
-          date: seed.date,
-          notes: clampString(seed.notes, SCHEMA_LIMITS.notesMax),
-          needsCostReview: false,
-          updatedAt: serverTimestamp(),
-        });
-        changesCount += 1;
-      }
-    } else if (seed.category === 'chicks' && match.category !== 'chicks') {
-      const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
-      batch.update(expRef, {
-        category: 'chicks',
-        updatedAt: serverTimestamp(),
-      });
-      changesCount += 1;
-    } else if (
-      seed.category === 'extra' &&
-      seed.title.toLowerCase().includes('charcoal') &&
-      match.date === '2026-12-10'
-    ) {
-      const expRef = doc(db, 'farms', farmId, 'expenses', match.id);
-      batch.update(expRef, {
-        date: '2026-11-04',
-        updatedAt: serverTimestamp(),
-      });
-      changesCount += 1;
-    }
-  }
-
-  if (currentVaccines.length === 0) {
-    for (const seedVax of DEFAULT_SEED_VACCINES) {
-      const vaxRef = doc(db, 'farms', farmId, 'vaccines', `vax_${seedVax.orderIndex}`);
-      batch.set(vaxRef, {
-        orderIndex: seedVax.orderIndex,
-        name: clampString(seedVax.name, SCHEMA_LIMITS.titleMax),
-        stageLabel: clampString(seedVax.stageLabel, SCHEMA_LIMITS.stageLabelMax),
-        scheduledDate: seedVax.scheduledDate,
-        status: seedVax.status,
-        costKes: seedVax.costKes,
-        method: clampString(seedVax.method, SCHEMA_LIMITS.methodMax),
-        completedDate: seedVax.completedDate,
-        notes: clampString(seedVax.notes, SCHEMA_LIMITS.notesMax),
-        createdByUid: user.uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      changesCount += 1;
-    }
-  } else {
-    for (const seedVax of DEFAULT_SEED_VACCINES.slice(0, 4)) {
-      const matchVax = currentVaccines.find((v) => v.orderIndex === seedVax.orderIndex);
-      if (matchVax && matchVax.costKes !== seedVax.costKes) {
-        const vaxRef = doc(db, 'farms', farmId, 'vaccines', matchVax.id);
-        batch.update(vaxRef, {
-          costKes: seedVax.costKes,
-          updatedAt: serverTimestamp(),
-        });
-        changesCount += 1;
-      }
-    }
-  }
-
-  if (changesCount > 0) {
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/syncDec10`);
-    }
-  }
-
-  return changesCount;
 }
 
 export type { ExpenseDoc };
