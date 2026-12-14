@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Copy,
@@ -14,17 +15,20 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ConflictTargetType,
   EggLogDoc,
   ExpenseDoc,
   FarmDoc,
   MortalityLogDoc,
   SCHEMA_LIMITS,
+  SyncConflictGroup,
   VaccineDoc,
 } from '../types';
 import { downloadFarmReportPdf } from '../lib/pdfReport';
 import {
   createFarmInvite,
   createFarmWithSeed,
+  resolveConflictGroup,
   updateFarmSettings,
 } from '../lib/farmService';
 import { auth, getUserFriendlyError, signOutUser } from '../lib/firebase';
@@ -46,11 +50,33 @@ interface SettingsModalProps {
   mortalityLogs: MortalityLogDoc[];
   vaccines: VaccineDoc[];
   eggLogs: EggLogDoc[];
+  syncConflicts?: SyncConflictGroup[];
   onClose: () => void;
   onSelectFlock: (farmId: string, flockName: string) => void;
   onSwitchFarm: () => void;
   onToast: (msg: string) => void;
   initialShowRules?: boolean;
+}
+
+function formatSyncTimestamp(ms: number): string {
+  if (!ms) return '';
+  try {
+    return new Date(ms).toLocaleString('en-KE', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function conflictTargetLabel(type: ConflictTargetType): string {
+  if (type === 'expense') return 'Cost';
+  if (type === 'eggLog') return 'Egg Record';
+  if (type === 'vaccine') return 'Vaccine';
+  return 'Farm';
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -60,6 +86,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   mortalityLogs,
   vaccines,
   eggLogs,
+  syncConflicts = [],
   onClose,
   onSelectFlock,
   onSwitchFarm,
@@ -263,6 +290,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const handleResolveConflict = async (
+    conflict: SyncConflictGroup,
+    choice: 'keep_current' | 'use_earlier'
+  ) => {
+    setBusy(true);
+    try {
+      const existingVaxExp =
+        conflict.targetType === 'vaccine'
+          ? expenses.find((e) => e.id === `exp_vax_${conflict.targetId}`) || null
+          : null;
+      await resolveConflictGroup(farm.id, conflict, choice, existingVaxExp);
+      onToast(
+        choice === 'use_earlier'
+          ? 'Restored earlier partner edit'
+          : 'Conflict alert cleared'
+      );
+    } catch (err) {
+      onToast(getUserFriendlyError(err, 'Could not update conflict alert.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-0 sm:p-4 animate-backdrop-in">
       <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-white to-[#F4F8F4] border border-[#D0DDD2] max-h-[92dvh] flex flex-col shadow-xl animate-sheet-up">
@@ -282,6 +332,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 space-y-6 overflow-y-auto">
+          {/* Offline Sync & Conflict Alerts (Settings-only as requested) */}
+          {syncConflicts.length > 0 && (
+            <div className="rounded-2xl bg-[#FFFBEB] border border-[#E5C98B] p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-base font-bold text-[#0F1A12]">
+                    Offline Sync Conflicts ({syncConflicts.length})
+                  </h4>
+                  <p className="text-xs sm:text-sm font-medium text-[#425446] mt-0.5">
+                    Two partners edited the same record while offline. The newest save is active
+                    now; review or switch below.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {syncConflicts.map((conflict) => (
+                  <div
+                    key={conflict.key}
+                    className="rounded-xl bg-white border border-[#E5C98B] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-bold text-[#0F1A12] truncate">
+                        {conflict.targetTitle}
+                      </p>
+                      <span className="text-xs font-semibold text-[#425446] shrink-0">
+                        {conflictTargetLabel(conflict.targetType)}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs">
+                      <div className="rounded-lg bg-[#F4F7F4] border border-[#DCE6DD] px-3 py-2">
+                        <p className="font-semibold text-[#14532D]">
+                          Kept newest · {conflict.newest.actorName} ·{' '}
+                          {formatSyncTimestamp(conflict.newest.clientEditedAtMs)}
+                        </p>
+                        <p className="font-bold font-figures text-[#0F1A12] mt-0.5">
+                          {conflict.newest.summaryText}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg bg-[#FFFBEB] border border-[#F3DFAD] px-3 py-2">
+                        <p className="font-semibold text-[#92400E]">
+                          Earlier offline edit · {conflict.earlier.actorName} ·{' '}
+                          {formatSyncTimestamp(conflict.earlier.clientEditedAtMs)}
+                        </p>
+                        <p className="font-bold font-figures text-[#0F1A12] mt-0.5">
+                          {conflict.earlier.summaryText}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleResolveConflict(conflict, 'use_earlier')}
+                        className="min-h-[44px] rounded-xl border border-[#B45309] bg-[#FEF3C7] text-[#92400E] font-bold text-xs sm:text-sm hover:bg-[#FDE68A] disabled:opacity-60 transition-colors"
+                      >
+                        Use Earlier Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleResolveConflict(conflict, 'keep_current')}
+                        className="min-h-[44px] rounded-xl bg-[#14532D] text-white font-bold text-xs sm:text-sm hover:bg-[#0E3D20] disabled:opacity-60 transition-colors"
+                      >
+                        Keep Current
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* My Flocks & Add New Flock */}
           <div className="rounded-2xl bg-[#F4F7F4] border border-[#D0DDD2] p-4 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -587,6 +714,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'Only the farm owner can invite partners or lock device joins.'}
                 </span>
               </div>
+            )}
+
+            {syncConflicts.length === 0 && (
+              <p className="text-xs font-medium text-[#425446] pt-1 border-t border-[#E4EBE4]">
+                Offline sync status: All partner edits synced cleanly · No conflicts
+              </p>
             )}
           </div>
 

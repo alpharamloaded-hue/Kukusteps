@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { Plus, Settings } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
@@ -10,18 +10,28 @@ import {
   ExpenseDoc,
   FarmDoc,
   MortalityLogDoc,
+  SyncEventDoc,
   VaccineDoc,
 } from './types';
 import {
   auth,
   clearStoredFarmIdForUser,
+  clearUserOfflineCaches,
   db,
+  getCachedFarmBundle,
+  getCachedFlocksForUser,
+  getCachedSession,
   getStoredFarmIdForUser,
   handleFirestoreError,
   OperationType,
+  SessionUser,
+  setCachedFarmBundle,
+  setCachedFlocksForUser,
+  setCachedSession,
   setStoredFarmIdForUser,
   testConnection,
 } from './lib/firebase';
+import { detectSyncConflicts, reconcileConflictWinner } from './lib/farmService';
 import { todayIsoDate } from './lib/poultryStandards';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthFarmGate } from './components/AuthFarmGate';
@@ -49,11 +59,10 @@ import {
   MortalitySheet,
 } from './components/ActionSheets';
 import { SettingsModal } from './components/SettingsModal';
-import { OfflineIndicator } from './components/OfflineIndicator';
 
 function KukuTrackShell() {
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [activeFarmId, setActiveFarmId] = useState<string | null>(null);
 
   const [farm, setFarm] = useState<FarmDoc | null>(null);
@@ -62,7 +71,9 @@ function KukuTrackShell() {
   const [mortalityLogs, setMortalityLogs] = useState<MortalityLogDoc[]>([]);
   const [vaccines, setVaccines] = useState<VaccineDoc[]>([]);
   const [eggLogs, setEggLogs] = useState<EggLogDoc[]>([]);
+  const [syncEvents, setSyncEvents] = useState<SyncEventDoc[]>([]);
   const [loadingFarm, setLoadingFarm] = useState(false);
+  const reconciledKeysRef = useRef<Set<string>>(new Set());
 
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -100,6 +111,8 @@ function KukuTrackShell() {
     setMortalityLogs([]);
     setVaccines([]);
     setEggLogs([]);
+    setSyncEvents([]);
+    reconciledKeysRef.current.clear();
     setInspectingExpense(null);
     setExpenseSheet({ open: false, editing: null, defaultCategory: 'feed' });
     setMortalityOpen(false);
@@ -110,26 +123,77 @@ function KukuTrackShell() {
 
   useEffect(() => {
     testConnection();
+    let settled = false;
     let prevUid: string | null = null;
+
+    // On WiFi with no internet, Firebase Auth's background token check can stall.
+    // Fall back to the UID-scoped cached session after 1.8s so the farmer enters immediately.
+    const authFallbackTimer = setTimeout(() => {
+      if (settled) return;
+      const cached = getCachedSession();
+      if (cached && cached.emailVerified) {
+        prevUid = cached.uid;
+        setUser(cached);
+        setUserFlocks(getCachedFlocksForUser(cached.uid));
+        setActiveFarmId(getStoredFarmIdForUser(cached.uid));
+      } else {
+        setUser(null);
+        setActiveFarmId(null);
+      }
+      setAuthReady(true);
+    }, 1800);
+
     const unsub = onAuthStateChanged(auth, (nextUser) => {
-      const nextUid = nextUser?.uid ?? null;
-      if (!nextUser || !nextUser.emailVerified || prevUid !== nextUid) {
-        if (prevUid && prevUid !== nextUid) {
-          clearStoredFarmIdForUser(prevUid);
-        }
+      settled = true;
+      clearTimeout(authFallbackTimer);
+
+      const nextSession: SessionUser | null = nextUser
+        ? {
+            uid: nextUser.uid,
+            email: nextUser.email,
+            displayName: nextUser.displayName,
+            emailVerified: nextUser.emailVerified,
+          }
+        : null;
+      const nextUid = nextSession?.uid ?? null;
+
+      if (!nextSession) {
+        clearUserOfflineCaches(prevUid);
         resetFarmDataState();
         setUserFlocks([]);
         setSettingsOpen(false);
         setOpenRulesInSettings(false);
-        setActiveFarmId(
-          nextUser && nextUser.emailVerified ? getStoredFarmIdForUser(nextUser.uid) : null
+        setActiveFarmId(null);
+      } else if (!nextSession.emailVerified || prevUid !== nextUid) {
+        if (prevUid && prevUid !== nextUid) {
+          clearUserOfflineCaches(prevUid);
+        }
+        resetFarmDataState();
+        setUserFlocks(
+          nextSession.emailVerified ? getCachedFlocksForUser(nextSession.uid) : []
         );
+        setSettingsOpen(false);
+        setOpenRulesInSettings(false);
+        if (nextSession.emailVerified) {
+          setCachedSession(nextSession);
+          setActiveFarmId(getStoredFarmIdForUser(nextSession.uid));
+        } else {
+          setCachedSession(null);
+          setActiveFarmId(null);
+        }
+      } else {
+        setCachedSession(nextSession);
       }
+
       prevUid = nextUid;
-      setUser(nextUser);
+      setUser(nextSession);
       setAuthReady(true);
     });
-    return unsub;
+
+    return () => {
+      clearTimeout(authFallbackTimer);
+      unsub();
+    };
   }, []);
 
   // Real-time list of all flocks the signed-in farmer belongs to (bounded to 25)
@@ -138,6 +202,11 @@ function KukuTrackShell() {
       setUserFlocks([]);
       return;
     }
+    const cachedFlocks = getCachedFlocksForUser(user.uid);
+    if (cachedFlocks.length > 0) {
+      setUserFlocks(cachedFlocks);
+    }
+
     const flocksQ = query(
       collection(db, 'farms'),
       where('memberUids', 'array-contains', user.uid),
@@ -170,11 +239,16 @@ function KukuTrackShell() {
           .filter((item) => item.memberUids.includes(user.uid));
         list.sort((a, b) => b.arrivalDate.localeCompare(a.arrivalDate));
         setUserFlocks(list);
+        setCachedFlocksForUser(user.uid, list);
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'farms')
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) return;
+        handleFirestoreError(err, OperationType.LIST, 'farms');
+      }
     );
     return unsubFlocks;
-  }, [authReady, user]);
+  }, [authReady, user?.uid, user?.emailVerified]);
 
   const handleSelectFarm = (farmId: string) => {
     resetFarmDataState();
@@ -198,12 +272,29 @@ function KukuTrackShell() {
       setLoadingFarm(false);
       return;
     }
-    setLoadingFarm(true);
+
+    const cachedBundle = getCachedFarmBundle(user.uid, activeFarmId);
+    if (cachedBundle) {
+      setFarm(cachedBundle.farm);
+      setExpenses(cachedBundle.expenses);
+      setMortalityLogs(cachedBundle.mortalityLogs);
+      setVaccines(cachedBundle.vaccines);
+      setEggLogs(cachedBundle.eggLogs);
+      setSyncEvents(cachedBundle.syncEvents || []);
+      setLoadingFarm(false);
+    } else {
+      setLoadingFarm(true);
+    }
+
+    const farmLoadTimeout = setTimeout(() => {
+      setLoadingFarm(false);
+    }, 2000);
 
     const farmRef = doc(db, 'farms', activeFarmId);
     const unsubFarm = onSnapshot(
       farmRef,
       (snap) => {
+        clearTimeout(farmLoadTimeout);
         if (!snap.exists()) {
           setFarm(null);
           setLoadingFarm(false);
@@ -231,14 +322,22 @@ function KukuTrackShell() {
           ownerUid: String(d.ownerUid || ''),
           memberUids,
           inviteLocked: Boolean(d.inviteLocked),
+          editVersion: typeof d.editVersion === 'number' ? d.editVersion : 1,
+          clientEditedAtMs: typeof d.clientEditedAtMs === 'number' ? d.clientEditedAtMs : 0,
+          lastEditedByUid: typeof d.lastEditedByUid === 'string' ? d.lastEditedByUid : undefined,
+          lastEditedByName: typeof d.lastEditedByName === 'string' ? d.lastEditedByName : undefined,
           createdAt: d.createdAt,
           updatedAt: d.updatedAt,
         });
         setLoadingFarm(false);
       },
       (err) => {
+        clearTimeout(farmLoadTimeout);
         setLoadingFarm(false);
         const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) {
+          return;
+        }
         if (msg.includes('permission')) {
           clearStoredFarmIdForUser(user.uid);
           resetFarmDataState();
@@ -266,13 +365,21 @@ function KukuTrackShell() {
               notes: String(data.notes || ''),
               needsCostReview: Boolean(data.needsCostReview),
               createdByUid: String(data.createdByUid || ''),
+              editVersion: typeof data.editVersion === 'number' ? data.editVersion : 1,
+              clientEditedAtMs: typeof data.clientEditedAtMs === 'number' ? data.clientEditedAtMs : 0,
+              lastEditedByUid: typeof data.lastEditedByUid === 'string' ? data.lastEditedByUid : undefined,
+              lastEditedByName: typeof data.lastEditedByName === 'string' ? data.lastEditedByName : undefined,
               createdAt: data.createdAt,
               updatedAt: data.updatedAt,
             };
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/expenses`)
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) return;
+        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/expenses`);
+      }
     );
 
     const mortQ = query(collection(db, 'farms', activeFarmId, 'mortalityLogs'), limit(100));
@@ -293,8 +400,11 @@ function KukuTrackShell() {
           })
         );
       },
-      (err) =>
-        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/mortalityLogs`)
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) return;
+        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/mortalityLogs`);
+      }
     );
 
     const vaxQ = query(collection(db, 'farms', activeFarmId, 'vaccines'), limit(50));
@@ -316,13 +426,21 @@ function KukuTrackShell() {
               completedDate: String(data.completedDate || ''),
               notes: String(data.notes || ''),
               createdByUid: String(data.createdByUid || ''),
+              editVersion: typeof data.editVersion === 'number' ? data.editVersion : 1,
+              clientEditedAtMs: typeof data.clientEditedAtMs === 'number' ? data.clientEditedAtMs : 0,
+              lastEditedByUid: typeof data.lastEditedByUid === 'string' ? data.lastEditedByUid : undefined,
+              lastEditedByName: typeof data.lastEditedByName === 'string' ? data.lastEditedByName : undefined,
               createdAt: data.createdAt,
               updatedAt: data.updatedAt,
             };
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/vaccines`)
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) return;
+        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/vaccines`);
+      }
     );
 
     const eggQ = query(collection(db, 'farms', activeFarmId, 'eggLogs'), limit(200));
@@ -342,23 +460,126 @@ function KukuTrackShell() {
               totalIncomeKes: Number(data.totalIncomeKes || 0),
               notes: String(data.notes || ''),
               createdByUid: String(data.createdByUid || ''),
+              editVersion: typeof data.editVersion === 'number' ? data.editVersion : 1,
+              clientEditedAtMs: typeof data.clientEditedAtMs === 'number' ? data.clientEditedAtMs : 0,
+              lastEditedByUid: typeof data.lastEditedByUid === 'string' ? data.lastEditedByUid : undefined,
+              lastEditedByName: typeof data.lastEditedByName === 'string' ? data.lastEditedByName : undefined,
               createdAt: data.createdAt,
               updatedAt: data.updatedAt,
             };
           })
         );
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/eggLogs`)
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable')) return;
+        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/eggLogs`);
+      }
+    );
+
+    const syncQ = query(collection(db, 'farms', activeFarmId, 'syncConflicts'), limit(60));
+    const unsubSync = onSnapshot(
+      syncQ,
+      (snap) => {
+        setSyncEvents(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              targetType: data.targetType,
+              targetId: String(data.targetId || ''),
+              targetTitle: String(data.targetTitle || ''),
+              baseVersion: Number(data.baseVersion || 1),
+              clientEditedAtMs: Number(data.clientEditedAtMs || 0),
+              actorUid: String(data.actorUid || ''),
+              actorName: String(data.actorName || 'Farm Partner'),
+              summaryText: String(data.summaryText || ''),
+              restoreAmountKes: Number(data.restoreAmountKes || 0),
+              restoreCount: Number(data.restoreCount || 0),
+              restoreExtraCount: Number(data.restoreExtraCount || 0),
+              restoreDate: String(data.restoreDate || ''),
+              restoreLabel: String(data.restoreLabel || ''),
+              restoreCategory: String(data.restoreCategory || ''),
+              restoreNotes: String(data.restoreNotes || ''),
+              resolvedAtMs: Number(data.resolvedAtMs || 0),
+              resolvedByUid: String(data.resolvedByUid || ''),
+              createdAt: data.createdAt,
+            };
+          })
+        );
+      },
+      (err) => {
+        const msg = err.message?.toLowerCase() || '';
+        if (msg.includes('offline') || msg.includes('unavailable') || msg.includes('permission')) return;
+        handleFirestoreError(err, OperationType.LIST, `farms/${activeFarmId}/syncConflicts`);
+      }
     );
 
     return () => {
+      clearTimeout(farmLoadTimeout);
       unsubFarm();
       unsubExp();
       unsubMort();
       unsubVax();
       unsubEgg();
+      unsubSync();
     };
-  }, [authReady, user, activeFarmId]);
+  }, [authReady, user?.uid, user?.emailVerified, activeFarmId]);
+
+  const activeConflicts = useMemo(() => detectSyncConflicts(syncEvents), [syncEvents]);
+
+  // Auto-reconcile if a partner's older offline edit arrived later and overwrote a newer save
+  useEffect(() => {
+    if (!user?.uid || !user.emailVerified || !farm || farm.id !== activeFarmId) return;
+    if (activeConflicts.length === 0) return;
+
+    for (const conflict of activeConflicts) {
+      if (conflict.newest.actorUid !== user.uid) continue;
+
+      let currentClientEditedAtMs = 0;
+      let existingVaxExp: ExpenseDoc | null = null;
+      if (conflict.targetType === 'expense') {
+        const match = expenses.find((e) => e.id === conflict.targetId);
+        if (!match) continue;
+        currentClientEditedAtMs = match.clientEditedAtMs ?? 0;
+      } else if (conflict.targetType === 'eggLog') {
+        const match = eggLogs.find((e) => e.id === conflict.targetId);
+        if (!match) continue;
+        currentClientEditedAtMs = match.clientEditedAtMs ?? 0;
+      } else if (conflict.targetType === 'vaccine') {
+        const match = vaccines.find((v) => v.id === conflict.targetId);
+        if (!match) continue;
+        currentClientEditedAtMs = match.clientEditedAtMs ?? 0;
+        existingVaxExp = expenses.find((e) => e.id === `exp_vax_${conflict.targetId}`) || null;
+      } else {
+        continue;
+      }
+
+      if (currentClientEditedAtMs >= conflict.newest.clientEditedAtMs) continue;
+      const key = `${conflict.key}:${conflict.newest.id}:${currentClientEditedAtMs}`;
+      if (reconciledKeysRef.current.has(key)) continue;
+      reconciledKeysRef.current.add(key);
+
+      void reconcileConflictWinner(
+        farm.id,
+        conflict,
+        currentClientEditedAtMs,
+        existingVaxExp
+      );
+    }
+  }, [user?.uid, user?.emailVerified, farm, activeFarmId, activeConflicts, expenses, eggLogs, vaccines]);
+
+  useEffect(() => {
+    if (!user?.uid || !user.emailVerified || !farm || farm.id !== activeFarmId) return;
+    setCachedFarmBundle(user.uid, farm.id, {
+      farm,
+      expenses,
+      mortalityLogs,
+      vaccines,
+      eggLogs,
+      syncEvents,
+    });
+  }, [user?.uid, user?.emailVerified, activeFarmId, farm, expenses, mortalityLogs, vaccines, eggLogs, syncEvents]);
 
   if (!authReady) {
     return (
@@ -374,14 +595,11 @@ function KukuTrackShell() {
 
   if (!user || !user.emailVerified || !activeFarmId || (!farm && !loadingFarm)) {
     return (
-      <>
-        <OfflineIndicator />
-        <AuthFarmGate
-          user={user}
-          userFlocks={userFlocks}
-          onFarmConnected={handleSelectFarm}
-        />
-      </>
+      <AuthFarmGate
+        user={user}
+        userFlocks={userFlocks}
+        onFarmConnected={handleSelectFarm}
+      />
     );
   }
 
@@ -418,7 +636,6 @@ function KukuTrackShell() {
   return (
     <div className="relative min-h-screen bg-[#EAEFE8] text-[#0F1A12] flex flex-col">
       <FarmWallpaper />
-      <OfflineIndicator />
 
       {/* Top Navigation Bar (Cohesive Agrarian Forest Green Gradient) */}
       <header className="sticky top-0 z-30 h-14 bg-gradient-to-r from-[#196A3B] via-[#14532D] to-[#0D3A1F] text-white border-b border-[#0E3D20] shadow-[0_2px_10px_rgba(14,61,32,0.18)]">
@@ -697,6 +914,9 @@ function KukuTrackShell() {
         <CompleteVaccineSheet
           farmId={farm.id}
           vaccine={vaccineToComplete}
+          existingVaccineExpense={
+            expenses.find((e) => e.id === `exp_vax_${vaccineToComplete.id}`) || null
+          }
           onClose={() => setVaccineToComplete(null)}
           onSaved={showToast}
         />
@@ -719,6 +939,7 @@ function KukuTrackShell() {
           mortalityLogs={mortalityLogs}
           vaccines={vaccines}
           eggLogs={eggLogs}
+          syncConflicts={activeConflicts}
           onClose={() => {
             setSettingsOpen(false);
             setOpenRulesInSettings(false);

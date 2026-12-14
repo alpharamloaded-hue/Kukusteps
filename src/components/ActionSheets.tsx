@@ -401,6 +401,7 @@ export const ExpenseSheet: React.FC<ExpenseSheetProps> = ({
     try {
       await addOrUpdateExpense(farmId, {
         id: editing?.id,
+        baseVersion: editing?.editVersion ?? 1,
         category,
         title: finalTitle,
         amountKes: numAmount,
@@ -887,7 +888,7 @@ export const MortalitySheet: React.FC<MortalitySheetProps> = ({ farm, onClose, o
     setBusy(true);
     try {
       await recordMortality(farm, { date, countDied: num, reason });
-      onSaved(`Updated live flock to ${farm.currentLiveChicks - num} birds`);
+      onSaved(`Recorded ${num} chick ${num === 1 ? 'loss' : 'losses'}`);
       onClose();
     } catch (err) {
       setError(getUserFriendlyError(err, 'Could not save loss.'));
@@ -1031,6 +1032,7 @@ export const EggSheet: React.FC<EggSheetProps> = ({ farm, editing, onClose, onSa
     try {
       await addOrUpdateEggLog(farm.id, {
         id: editing?.id,
+        baseVersion: editing?.editVersion ?? 1,
         date,
         periodType,
         traysCount: t,
@@ -1251,6 +1253,7 @@ export const EggSheet: React.FC<EggSheetProps> = ({ farm, editing, onClose, onSa
 interface CompleteVaccineSheetProps {
   farmId: string;
   vaccine: VaccineDoc;
+  existingVaccineExpense?: ExpenseDoc | null;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }
@@ -1258,6 +1261,7 @@ interface CompleteVaccineSheetProps {
 export const CompleteVaccineSheet: React.FC<CompleteVaccineSheetProps> = ({
   farmId,
   vaccine,
+  existingVaccineExpense = null,
   onClose,
   onSaved,
 }) => {
@@ -1286,7 +1290,8 @@ export const CompleteVaccineSheet: React.FC<CompleteVaccineSheetProps> = ({
         vaccine,
         completedDate,
         parsedCost,
-        notes
+        notes,
+        existingVaccineExpense
       );
       onSaved(`${vaccine.name} marked done!`);
       onClose();

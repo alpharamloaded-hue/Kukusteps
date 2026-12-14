@@ -32,6 +32,17 @@ service cloud.firestore {
       return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
 
+    function hasValidOptionalSyncFields(data) {
+      return (!('editVersion' in data) || (data.editVersion is int && data.editVersion >= 1 && data.editVersion <= 1000000))
+        && (!('clientEditedAtMs' in data) || (data.clientEditedAtMs is int && data.clientEditedAtMs >= 0 && data.clientEditedAtMs <= 9999999999999))
+        && (!('lastEditedByUid' in data) || (data.lastEditedByUid is string && data.lastEditedByUid.size() >= 1 && data.lastEditedByUid.size() <= 128))
+        && (!('lastEditedByName' in data) || (data.lastEditedByName is string && data.lastEditedByName.size() <= 80));
+    }
+
+    function hasValidSyncAuthor(data) {
+      return !('lastEditedByUid' in data) || data.lastEditedByUid == request.auth.uid;
+    }
+
     function isFarmMemberDoc(farmData) {
       return isVerified() && farmData.memberUids is list && request.auth.uid in farmData.memberUids;
     }
@@ -52,7 +63,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
           'breed', 'trayPriceKes', 'ownerUid', 'memberUids',
-          'inviteLocked', 'createdAt', 'updatedAt'
+          'inviteLocked', 'editVersion', 'clientEditedAtMs',
+          'lastEditedByUid', 'lastEditedByName', 'createdAt', 'updatedAt'
         ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && isValidDateStr(data.arrivalDate)
@@ -66,6 +78,7 @@ service cloud.firestore {
         && data.memberUids[0] is string && data.memberUids[0].size() >= 1 && data.memberUids[0].size() <= 128
         && data.ownerUid in data.memberUids
         && data.inviteLocked is bool
+        && hasValidOptionalSyncFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -77,7 +90,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'category', 'title', 'amountKes', 'quantityLabel', 'date',
-          'notes', 'needsCostReview', 'createdByUid', 'createdAt', 'updatedAt'
+          'notes', 'needsCostReview', 'createdByUid',
+          'editVersion', 'clientEditedAtMs', 'lastEditedByUid', 'lastEditedByName',
+          'createdAt', 'updatedAt'
         ])
         && data.category is string && data.category in ['chicks', 'feed', 'vaccine', 'medicine', 'extra']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
@@ -87,6 +102,7 @@ service cloud.firestore {
         && data.notes is string && data.notes.size() <= 250
         && data.needsCostReview is bool
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && hasValidOptionalSyncFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -108,7 +124,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'orderIndex', 'name', 'stageLabel', 'scheduledDate', 'status',
-          'costKes', 'method', 'completedDate', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+          'costKes', 'method', 'completedDate', 'notes', 'createdByUid',
+          'editVersion', 'clientEditedAtMs', 'lastEditedByUid', 'lastEditedByName',
+          'createdAt', 'updatedAt'
         ])
         && data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 30
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
@@ -121,6 +139,7 @@ service cloud.firestore {
         && (data.completedDate == '' || isValidDateStr(data.completedDate))
         && data.notes is string && data.notes.size() <= 250
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && hasValidOptionalSyncFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -132,7 +151,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'date', 'periodType', 'traysCount', 'looseEggs', 'pricePerTrayKes',
-          'totalIncomeKes', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+          'totalIncomeKes', 'notes', 'createdByUid',
+          'editVersion', 'clientEditedAtMs', 'lastEditedByUid', 'lastEditedByName',
+          'createdAt', 'updatedAt'
         ])
         && isValidDateStr(data.date)
         && data.periodType is string && data.periodType in ['daily', 'weekly']
@@ -145,8 +166,44 @@ service cloud.firestore {
         && data.totalIncomeKes <= ((data.traysCount + 1) * data.pricePerTrayKes) + 1
         && data.notes is string && data.notes.size() <= 200
         && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && hasValidOptionalSyncFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncConflict(data) {
+      return data.keys().hasAll([
+          'targetType', 'targetId', 'targetTitle', 'baseVersion', 'clientEditedAtMs',
+          'actorUid', 'actorName', 'summaryText', 'restoreAmountKes', 'restoreCount',
+          'restoreExtraCount', 'restoreDate', 'restoreLabel', 'restoreCategory',
+          'restoreNotes', 'resolvedAtMs', 'resolvedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'targetType', 'targetId', 'targetTitle', 'baseVersion', 'clientEditedAtMs',
+          'actorUid', 'actorName', 'summaryText', 'restoreAmountKes', 'restoreCount',
+          'restoreExtraCount', 'restoreDate', 'restoreLabel', 'restoreCategory',
+          'restoreNotes', 'resolvedAtMs', 'resolvedByUid', 'createdAt'
+        ])
+        && data.targetType is string && data.targetType in ['expense', 'eggLog', 'vaccine', 'farm']
+        && isValidId(data.targetId)
+        && data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 120
+        && data.baseVersion is int && data.baseVersion >= 0 && data.baseVersion <= 1000000
+        && data.clientEditedAtMs is int && data.clientEditedAtMs >= 0 && data.clientEditedAtMs <= 9999999999999
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 200
+        && data.restoreAmountKes is number && data.restoreAmountKes >= 0 && data.restoreAmountKes <= 10000000
+        && data.restoreCount is int && data.restoreCount >= 0 && data.restoreCount <= 50000
+        && data.restoreExtraCount is int && data.restoreExtraCount >= 0 && data.restoreExtraCount <= 50000
+        && data.restoreDate is string && data.restoreDate.size() <= 10
+        && (data.restoreDate == '' || isValidDateStr(data.restoreDate))
+        && data.restoreLabel is string && data.restoreLabel.size() <= 80
+        && data.restoreCategory is string && data.restoreCategory.size() <= 30
+        && (data.restoreCategory == '' || data.restoreCategory in ['chicks', 'feed', 'vaccine', 'medicine', 'extra'])
+        && data.restoreNotes is string && data.restoreNotes.size() <= 250
+        && data.resolvedAtMs is int && data.resolvedAtMs >= 0 && data.resolvedAtMs <= 9999999999999
+        && data.resolvedByUid is string && data.resolvedByUid.size() <= 128
+        && data.createdAt is timestamp;
     }
 
     function isValidFarmInvite(data) {
@@ -181,6 +238,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(farmId)
         && isValidFarm(incoming())
+        && hasValidSyncAuthor(incoming())
         && incoming().ownerUid == request.auth.uid
         && incoming().memberUids == [request.auth.uid]
         && incoming().createdAt == request.time
@@ -205,6 +263,7 @@ service cloud.firestore {
         (
           isFarmMemberDoc(existing())
           && existing().ownerUid == request.auth.uid
+          && hasValidSyncAuthor(incoming())
           && incoming().ownerUid == existing().ownerUid
           && incoming().memberUids == existing().memberUids
           && incoming().breed == existing().breed
@@ -212,11 +271,12 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'arrivalDate', 'initialChicks', 'currentLiveChicks',
-            'trayPriceKes', 'inviteLocked', 'updatedAt'
+            'trayPriceKes', 'inviteLocked', 'editVersion', 'clientEditedAtMs',
+            'lastEditedByUid', 'lastEditedByName', 'updatedAt'
           ])
         )
         ||
-        // Action: Member Update Live Bird Count Only (mortality log adjustments)
+        // Action: Member Update Live Bird Count Only (atomic mortality log adjustments)
         (
           isFarmMemberDoc(existing())
           && incoming().ownerUid == existing().ownerUid
@@ -240,6 +300,7 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(expenseId)
           && isValidExpense(incoming())
+          && hasValidSyncAuthor(incoming())
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -248,13 +309,15 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(expenseId)
           && isValidExpense(incoming())
+          && hasValidSyncAuthor(incoming())
           && isParentFarmMember(farmId)
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'category', 'title', 'amountKes', 'quantityLabel', 'date',
-            'notes', 'needsCostReview', 'updatedAt'
+            'notes', 'needsCostReview', 'editVersion', 'clientEditedAtMs',
+            'lastEditedByUid', 'lastEditedByName', 'updatedAt'
           ]);
         allow delete: if isVerified() && isValidId(farmId) && isValidId(expenseId) && isParentFarmMember(farmId);
       }
@@ -282,6 +345,7 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(vaccineId)
           && isValidVaccine(incoming())
+          && hasValidSyncAuthor(incoming())
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -290,6 +354,7 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(vaccineId)
           && isValidVaccine(incoming())
+          && hasValidSyncAuthor(incoming())
           && isParentFarmMember(farmId)
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
@@ -297,7 +362,9 @@ service cloud.firestore {
           && incoming().status == 'completed'
           && isValidDateStr(incoming().completedDate)
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'costKes', 'completedDate', 'notes', 'updatedAt'
+            'status', 'costKes', 'completedDate', 'notes',
+            'editVersion', 'clientEditedAtMs', 'lastEditedByUid', 'lastEditedByName',
+            'updatedAt'
           ]);
         allow delete: if isVerified() && isValidId(farmId) && isValidId(vaccineId) && isParentFarmMember(farmId);
       }
@@ -310,6 +377,7 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(eggLogId)
           && isValidEggLog(incoming())
+          && hasValidSyncAuthor(incoming())
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
@@ -318,15 +386,48 @@ service cloud.firestore {
           && isValidId(farmId)
           && isValidId(eggLogId)
           && isValidEggLog(incoming())
+          && hasValidSyncAuthor(incoming())
           && isParentFarmMember(farmId)
           && incoming().createdByUid == existing().createdByUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'date', 'periodType', 'traysCount', 'looseEggs', 'pricePerTrayKes',
-            'totalIncomeKes', 'notes', 'updatedAt'
+            'totalIncomeKes', 'notes', 'editVersion', 'clientEditedAtMs',
+            'lastEditedByUid', 'lastEditedByName', 'updatedAt'
           ]);
         allow delete: if isVerified() && isValidId(farmId) && isValidId(eggLogId) && isParentFarmMember(farmId);
+      }
+
+      // Subcollection: Offline Edit & Conflict Journal
+      match /syncConflicts/{eventId} {
+        allow list: if isVerified() && isParentFarmMember(farmId);
+        allow get: if isVerified() && isValidId(farmId) && isValidId(eventId) && isParentFarmMember(farmId);
+        allow create: if isVerified()
+          && isValidId(farmId)
+          && isValidId(eventId)
+          && isValidSyncConflict(incoming())
+          && isParentFarmMember(farmId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().resolvedAtMs == 0
+          && incoming().resolvedByUid == ''
+          && incoming().createdAt == request.time;
+        allow update: if isVerified()
+          && isValidId(farmId)
+          && isValidId(eventId)
+          && isValidSyncConflict(incoming())
+          && isParentFarmMember(farmId)
+          && existing().resolvedAtMs == 0
+          && incoming().resolvedAtMs > 0
+          && incoming().resolvedByUid == request.auth.uid
+          && incoming().actorUid == existing().actorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['resolvedAtMs', 'resolvedByUid']);
+        allow delete: if isVerified()
+          && isValidId(farmId)
+          && isValidId(eventId)
+          && isParentFarmMember(farmId)
+          && get(/databases/$(database)/documents/farms/$(farmId)).data.ownerUid == request.auth.uid;
       }
     }
   }

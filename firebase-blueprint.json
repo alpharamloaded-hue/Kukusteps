@@ -14,6 +14,10 @@
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "memberUids": { "type": "array" },
         "inviteLocked": { "type": "boolean" },
+        "editVersion": { "type": "integer" },
+        "clientEditedAtMs": { "type": "integer" },
+        "lastEditedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastEditedByName": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -44,6 +48,10 @@
         "notes": { "type": "string", "maxLength": 250 },
         "needsCostReview": { "type": "boolean" },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "editVersion": { "type": "integer" },
+        "clientEditedAtMs": { "type": "integer" },
+        "lastEditedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastEditedByName": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -88,6 +96,10 @@
         "completedDate": { "type": "string", "maxLength": 10 },
         "notes": { "type": "string", "maxLength": 250 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "editVersion": { "type": "integer" },
+        "clientEditedAtMs": { "type": "integer" },
+        "lastEditedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastEditedByName": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -119,6 +131,10 @@
         "totalIncomeKes": { "type": "number" },
         "notes": { "type": "string", "maxLength": 200 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "editVersion": { "type": "integer" },
+        "clientEditedAtMs": { "type": "integer" },
+        "lastEditedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastEditedByName": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -133,6 +149,51 @@
         "createdByUid",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "SyncConflict": {
+      "title": "SyncConflict",
+      "description": "Edit event journal entry for detecting and resolving simultaneous offline edits by farm partners.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["expense", "eggLog", "vaccine", "farm"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "baseVersion": { "type": "integer" },
+        "clientEditedAtMs": { "type": "integer" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summaryText": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "restoreAmountKes": { "type": "number" },
+        "restoreCount": { "type": "integer" },
+        "restoreExtraCount": { "type": "integer" },
+        "restoreDate": { "type": "string", "maxLength": 10 },
+        "restoreLabel": { "type": "string", "maxLength": 80 },
+        "restoreCategory": { "type": "string", "maxLength": 30 },
+        "restoreNotes": { "type": "string", "maxLength": 250 },
+        "resolvedAtMs": { "type": "integer" },
+        "resolvedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "targetTitle",
+        "baseVersion",
+        "clientEditedAtMs",
+        "actorUid",
+        "actorName",
+        "summaryText",
+        "restoreAmountKes",
+        "restoreCount",
+        "restoreExtraCount",
+        "restoreDate",
+        "restoreLabel",
+        "restoreCategory",
+        "restoreNotes",
+        "resolvedAtMs",
+        "resolvedByUid",
+        "createdAt"
       ]
     },
     "FarmInvite": {
@@ -171,6 +232,10 @@
     "/farms/{farmId}/eggLogs/{eggLogId}": {
       "schema": { "$ref": "#/entities/EggLog" },
       "description": "Egg tray production logs used to track break-even."
+    },
+    "/farms/{farmId}/syncConflicts/{eventId}": {
+      "schema": { "$ref": "#/entities/SyncConflict" },
+      "description": "Edit event journal for detecting and resolving simultaneous offline updates by farm partners."
     }
   }
 }

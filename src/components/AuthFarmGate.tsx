@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { User } from 'firebase/auth';
 import { Eye, EyeOff, Lock, ShieldCheck, Users, X } from 'lucide-react';
-import { getUserFriendlyError, signInWithGoogle, signOutUser } from '../lib/firebase';
+import {
+  getUserFriendlyError,
+  SessionUser,
+  signInWithGoogle,
+  signOutUser,
+} from '../lib/firebase';
 import { createFarmWithSeed, joinFarmByPin } from '../lib/farmService';
 import { HenLogoIcon } from './ChickenIcons';
 import { CopyrightRulesContent } from './CopyrightRulesContent';
@@ -19,7 +23,7 @@ import {
 import { FarmDoc } from '../types';
 
 interface AuthFarmGateProps {
-  user: User | null;
+  user: SessionUser | null;
   userFlocks?: FarmDoc[];
   onFarmConnected: (farmId: string) => void;
 }

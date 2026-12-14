@@ -39,8 +39,156 @@ export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
+import type {
+  EggLogDoc,
+  ExpenseDoc,
+  FarmDoc,
+  MortalityLogDoc,
+  SyncEventDoc,
+  VaccineDoc,
+} from '../types';
+
 const LEGACY_STORAGE_FARM_KEY = 'kukutrack_active_farm_id';
 const STORAGE_FARM_PREFIX = 'kukutrack_active_farm_uid_';
+const STORAGE_SESSION_KEY = 'kukutrack_last_session_v1';
+const STORAGE_OFFLINE_FLOCKS_PREFIX = 'kukutrack_offline_flocks_v1_';
+const STORAGE_OFFLINE_FARM_PREFIX = 'kukutrack_offline_farm_v1_';
+
+export interface SessionUser {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  emailVerified: boolean;
+}
+
+export interface CachedFarmBundle {
+  farm: FarmDoc;
+  expenses: ExpenseDoc[];
+  mortalityLogs: MortalityLogDoc[];
+  vaccines: VaccineDoc[];
+  eggLogs: EggLogDoc[];
+  syncEvents?: SyncEventDoc[];
+}
+
+export function getCachedSession(): SessionUser | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SessionUser>;
+    if (
+      typeof parsed.uid === 'string' &&
+      parsed.uid.length > 0 &&
+      parsed.emailVerified === true
+    ) {
+      return {
+        uid: parsed.uid,
+        email: typeof parsed.email === 'string' ? parsed.email : null,
+        displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
+        emailVerified: true,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedSession(user: SessionUser | null): void {
+  try {
+    if (!user || !user.emailVerified) {
+      localStorage.removeItem(STORAGE_SESSION_KEY);
+      return;
+    }
+    localStorage.setItem(
+      STORAGE_SESSION_KEY,
+      JSON.stringify({
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName,
+        emailVerified: true,
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getCachedFlocksForUser(uid: string): FarmDoc[] {
+  if (!uid) return [];
+  try {
+    const raw = localStorage.getItem(`${STORAGE_OFFLINE_FLOCKS_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as FarmDoc[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (f) => f && typeof f.id === 'string' && Array.isArray(f.memberUids) && f.memberUids.includes(uid)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function setCachedFlocksForUser(uid: string, flocks: FarmDoc[]): void {
+  if (!uid) return;
+  try {
+    const safeList = flocks.map(({ createdAt: _c, updatedAt: _u, ...rest }) => rest);
+    localStorage.setItem(`${STORAGE_OFFLINE_FLOCKS_PREFIX}${uid}`, JSON.stringify(safeList));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getCachedFarmBundle(uid: string, farmId: string): CachedFarmBundle | null {
+  if (!uid || !farmId) return null;
+  try {
+    const raw = localStorage.getItem(`${STORAGE_OFFLINE_FARM_PREFIX}${uid}_${farmId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedFarmBundle>;
+    if (
+      !parsed.farm ||
+      parsed.farm.id !== farmId ||
+      !Array.isArray(parsed.farm.memberUids) ||
+      !parsed.farm.memberUids.includes(uid)
+    ) {
+      return null;
+    }
+    return {
+      farm: parsed.farm,
+      expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+      mortalityLogs: Array.isArray(parsed.mortalityLogs) ? parsed.mortalityLogs : [],
+      vaccines: Array.isArray(parsed.vaccines) ? parsed.vaccines : [],
+      eggLogs: Array.isArray(parsed.eggLogs) ? parsed.eggLogs : [],
+      syncEvents: Array.isArray(parsed.syncEvents) ? parsed.syncEvents : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedFarmBundle(
+  uid: string,
+  farmId: string,
+  bundle: CachedFarmBundle
+): void {
+  if (!uid || !farmId || !bundle.farm.memberUids.includes(uid)) return;
+  try {
+    const stripTimestamps = <T extends { createdAt?: unknown; updatedAt?: unknown }>(item: T) => {
+      const { createdAt: _c, updatedAt: _u, ...rest } = item;
+      return rest;
+    };
+    const payload = {
+      farm: stripTimestamps(bundle.farm),
+      expenses: bundle.expenses.map(stripTimestamps),
+      mortalityLogs: bundle.mortalityLogs.map(stripTimestamps),
+      vaccines: bundle.vaccines.map(stripTimestamps),
+      eggLogs: bundle.eggLogs.map(stripTimestamps),
+      syncEvents: (bundle.syncEvents || []).map(stripTimestamps),
+    };
+    localStorage.setItem(`${STORAGE_OFFLINE_FARM_PREFIX}${uid}_${farmId}`, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function getStoredFarmIdForUser(uid: string): string | null {
   if (!uid) return null;
@@ -83,12 +231,35 @@ export function clearStoredFarmIdForUser(uid?: string | null): void {
   }
 }
 
+export function clearUserOfflineCaches(uid?: string | null): void {
+  try {
+    localStorage.removeItem(STORAGE_SESSION_KEY);
+    clearStoredFarmIdForUser(uid);
+    if (!uid) return;
+    localStorage.removeItem(`${STORAGE_OFFLINE_FLOCKS_PREFIX}${uid}`);
+    const prefix = `${STORAGE_OFFLINE_FARM_PREFIX}${uid}_`;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
 }
 
 export async function signOutUser() {
-  clearStoredFarmIdForUser(auth.currentUser?.uid);
+  const uid = auth.currentUser?.uid ?? getCachedSession()?.uid ?? null;
+  clearUserOfflineCaches(uid);
   return firebaseSignOut(auth);
 }
 

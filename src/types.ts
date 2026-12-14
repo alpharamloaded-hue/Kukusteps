@@ -4,6 +4,7 @@ export type ExpenseCategory = 'chicks' | 'feed' | 'vaccine' | 'medicine' | 'extr
 export type VaccineStatus = 'completed' | 'upcoming';
 export type EggPeriodType = 'daily' | 'weekly';
 export type AppTab = 'home' | 'costs' | 'feed' | 'eggs' | 'calendar';
+export type ConflictTargetType = 'expense' | 'eggLog' | 'vaccine' | 'farm';
 
 export const SCHEMA_LIMITS = {
   farmNameMax: 80,
@@ -14,6 +15,8 @@ export const SCHEMA_LIMITS = {
   reasonMax: 160,
   stageLabelMax: 80,
   methodMax: 80,
+  actorNameMax: 80,
+  summaryTextMax: 200,
   datePattern: /^\d{4}-\d{2}-\d{2}$/,
 } as const;
 
@@ -28,6 +31,10 @@ export interface FarmDoc {
   ownerUid: string;
   memberUids: string[];
   inviteLocked: boolean;
+  editVersion?: number;
+  clientEditedAtMs?: number;
+  lastEditedByUid?: string;
+  lastEditedByName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -42,6 +49,10 @@ export interface ExpenseDoc {
   notes: string;
   needsCostReview: boolean;
   createdByUid: string;
+  editVersion?: number;
+  clientEditedAtMs?: number;
+  lastEditedByUid?: string;
+  lastEditedByName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -67,6 +78,10 @@ export interface VaccineDoc {
   completedDate: string;
   notes: string;
   createdByUid: string;
+  editVersion?: number;
+  clientEditedAtMs?: number;
+  lastEditedByUid?: string;
+  lastEditedByName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -81,6 +96,42 @@ export interface EggLogDoc {
   totalIncomeKes: number;
   notes: string;
   createdByUid: string;
+  editVersion?: number;
+  clientEditedAtMs?: number;
+  lastEditedByUid?: string;
+  lastEditedByName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface SyncEventDoc {
+  id: string;
+  targetType: ConflictTargetType;
+  targetId: string;
+  targetTitle: string;
+  baseVersion: number;
+  clientEditedAtMs: number;
+  actorUid: string;
+  actorName: string;
+  summaryText: string;
+  restoreAmountKes: number;
+  restoreCount: number;
+  restoreExtraCount: number;
+  restoreDate: string;
+  restoreLabel: string;
+  restoreCategory: string;
+  restoreNotes: string;
+  resolvedAtMs: number;
+  resolvedByUid: string;
+  createdAt?: Timestamp;
+}
+
+export interface SyncConflictGroup {
+  key: string;
+  targetType: ConflictTargetType;
+  targetId: string;
+  targetTitle: string;
+  newest: SyncEventDoc;
+  earlier: SyncEventDoc;
+  allEvents: SyncEventDoc[];
 }

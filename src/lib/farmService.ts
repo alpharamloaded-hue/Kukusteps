@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -17,6 +18,8 @@ import {
   FarmDoc,
   MortalityLogDoc,
   SCHEMA_LIMITS,
+  SyncConflictGroup,
+  SyncEventDoc,
   VaccineDoc,
   VaccineStatus,
 } from '../types';
@@ -28,7 +31,12 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebase';
-import { generateLayerVaccinesForArrival } from './poultryStandards';
+import { formatDateShort, formatKes, generateLayerVaccinesForArrival } from './poultryStandards';
+
+function getActorLabel(user: { displayName: string | null; email: string | null }): string {
+  const raw = user.displayName || user.email?.split('@')[0] || 'Farm Partner';
+  return clampString(raw, SCHEMA_LIMITS.actorNameMax) || 'Farm Partner';
+}
 
 function clampString(val: string, max: number): string {
   // Strip ASCII control characters before trimming and clamping
@@ -54,6 +62,57 @@ function requireVerifiedUser() {
     throw new Error('Please verify your Google account email before accessing farm records.');
   }
   return user;
+}
+
+async function requireVerifiedUserAsync() {
+  if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+    await Promise.race([
+      auth.authStateReady().catch(() => undefined),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
+  }
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Reconnect briefly to finish verifying your Google session, then try again.');
+  }
+  if (!user.emailVerified) {
+    throw new Error('Please verify your Google account email before accessing farm records.');
+  }
+  return user;
+}
+
+// Firestore persistentLocalCache applies writes locally right away so onSnapshot updates
+// immediately, while the returned Promise waits for server acknowledgement. Race against a
+// short timeout so saving records offline or on WiFi with no internet completes smoothly.
+async function awaitWithOfflineGrace<T>(
+  promise: Promise<T>,
+  operationType: OperationType,
+  path: string,
+  timeoutMs = 1500
+): Promise<void> {
+  let settled = false;
+  const guarded = promise
+    .then(() => {
+      settled = true;
+    })
+    .catch((err) => {
+      if (!settled) {
+        settled = true;
+        handleFirestoreError(err, operationType, path);
+      } else {
+        console.error(`Deferred Firestore ${operationType} failed at ${path}:`, err);
+      }
+    });
+
+  await Promise.race([
+    guarded,
+    new Promise<void>((resolve) =>
+      setTimeout(() => {
+        settled = true;
+        resolve();
+      }, timeoutMs)
+    ),
+  ]);
 }
 
 const WEAK_PINS = new Set([
@@ -315,6 +374,7 @@ export async function addOrUpdateExpense(
   farmId: string,
   payload: {
     id?: string;
+    baseVersion?: number;
     category: ExpenseCategory;
     title: string;
     amountKes: number;
@@ -324,7 +384,9 @@ export async function addOrUpdateExpense(
     needsCostReview?: boolean;
   }
 ): Promise<void> {
-  const user = requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
+  const actorName = getActorLabel(user);
+  const nowMs = Date.now();
 
   const safeTitle = clampString(payload.title, SCHEMA_LIMITS.titleMax) || 'Farm Cost';
   const safeQty = clampString(payload.quantityLabel, SCHEMA_LIMITS.quantityLabelMax);
@@ -336,25 +398,61 @@ export async function addOrUpdateExpense(
 
   if (payload.id) {
     const ref = doc(db, 'farms', farmId, 'expenses', payload.id);
-    try {
-      await updateDoc(ref, {
-        category: payload.category,
-        title: safeTitle,
-        amountKes: safeAmount,
-        quantityLabel: safeQty,
-        date: safeDate,
-        notes: safeNotes,
-        needsCostReview: payload.needsCostReview ?? false,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}/expenses/${payload.id}`);
-    }
+    const eventRef = doc(db, 'farms', farmId, 'syncConflicts', makeDocId('sync'));
+    const baseVer = clampFiniteInt(payload.baseVersion ?? 1, 1, 1000000, 1);
+    const summaryParts = [
+      formatKes(safeAmount),
+      safeQty || null,
+      formatDateShort(safeDate),
+    ].filter(Boolean);
+    const summaryText = clampString(summaryParts.join(' · '), SCHEMA_LIMITS.summaryTextMax) || safeTitle;
+
+    const batch = writeBatch(db);
+    batch.update(ref, {
+      category: payload.category,
+      title: safeTitle,
+      amountKes: safeAmount,
+      quantityLabel: safeQty,
+      date: safeDate,
+      notes: safeNotes,
+      needsCostReview: payload.needsCostReview ?? false,
+      editVersion: increment(1),
+      clientEditedAtMs: nowMs,
+      lastEditedByUid: user.uid,
+      lastEditedByName: actorName,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(eventRef, {
+      targetType: 'expense',
+      targetId: payload.id,
+      targetTitle: safeTitle,
+      baseVersion: baseVer,
+      clientEditedAtMs: nowMs,
+      actorUid: user.uid,
+      actorName,
+      summaryText,
+      restoreAmountKes: safeAmount,
+      restoreCount: 0,
+      restoreExtraCount: 0,
+      restoreDate: safeDate,
+      restoreLabel: safeQty,
+      restoreCategory: payload.category,
+      restoreNotes: safeNotes,
+      resolvedAtMs: 0,
+      resolvedByUid: '',
+      createdAt: serverTimestamp(),
+    });
+
+    await awaitWithOfflineGrace(
+      batch.commit(),
+      OperationType.UPDATE,
+      `farms/${farmId}/expenses/${payload.id}`
+    );
   } else {
     const newId = makeDocId('exp');
     const ref = doc(db, 'farms', farmId, 'expenses', newId);
-    try {
-      await setDoc(ref, {
+    await awaitWithOfflineGrace(
+      setDoc(ref, {
         category: payload.category,
         title: safeTitle,
         amountKes: safeAmount,
@@ -363,30 +461,34 @@ export async function addOrUpdateExpense(
         notes: safeNotes,
         needsCostReview: payload.needsCostReview ?? false,
         createdByUid: user.uid,
+        editVersion: 1,
+        clientEditedAtMs: nowMs,
+        lastEditedByUid: user.uid,
+        lastEditedByName: actorName,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/expenses/${newId}`);
-    }
+      }),
+      OperationType.CREATE,
+      `farms/${farmId}/expenses/${newId}`
+    );
   }
 }
 
 export async function deleteExpense(farmId: string, expenseId: string): Promise<void> {
-  requireVerifiedUser();
+  await requireVerifiedUserAsync();
   const ref = doc(db, 'farms', farmId, 'expenses', expenseId);
-  try {
-    await deleteDoc(ref);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `farms/${farmId}/expenses/${expenseId}`);
-  }
+  await awaitWithOfflineGrace(
+    deleteDoc(ref),
+    OperationType.DELETE,
+    `farms/${farmId}/expenses/${expenseId}`
+  );
 }
 
 export async function recordMortality(
   farm: FarmDoc,
   payload: { date: string; countDied: number; reason: string }
 ): Promise<void> {
-  const user = requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
   if (farm.currentLiveChicks <= 0) {
     throw new Error('No live birds remaining to record a loss.');
   }
@@ -395,7 +497,6 @@ export async function recordMortality(
   }
 
   const safeCount = clampFiniteInt(payload.countDied, 1, farm.currentLiveChicks, 1);
-  const newLive = Math.max(0, farm.currentLiveChicks - safeCount);
   const safeReason = clampString(payload.reason, SCHEMA_LIMITS.reasonMax) || 'Unspecified cause';
   const safeDate = SCHEMA_LIMITS.datePattern.test(payload.date)
     ? payload.date
@@ -405,6 +506,8 @@ export async function recordMortality(
   const logRef = doc(db, 'farms', farm.id, 'mortalityLogs', logId);
   const farmRef = doc(db, 'farms', farm.id);
 
+  // Use atomic increment(-safeCount) so simultaneous offline mortality logs from two
+  // farm partners combine mathematically instead of overwriting each other's counts.
   const batch = writeBatch(db);
   batch.set(logRef, {
     date: safeDate,
@@ -414,39 +517,41 @@ export async function recordMortality(
     createdAt: serverTimestamp(),
   });
   batch.update(farmRef, {
-    currentLiveChicks: newLive,
+    currentLiveChicks: increment(-safeCount),
     updatedAt: serverTimestamp(),
   });
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `farms/${farm.id}/mortalityLogs/${logId}`);
-  }
+  await awaitWithOfflineGrace(
+    batch.commit(),
+    OperationType.WRITE,
+    `farms/${farm.id}/mortalityLogs/${logId}`
+  );
 }
 
 export async function deleteMortalityLog(
   farm: FarmDoc,
   log: MortalityLogDoc
 ): Promise<void> {
-  requireVerifiedUser();
-  const safeDied = clampFiniteInt(log.countDied, 0, farm.initialChicks, 0);
+  await requireVerifiedUserAsync();
+  const maxRestorable = Math.max(0, farm.initialChicks - farm.currentLiveChicks);
+  const safeDied = clampFiniteInt(log.countDied, 0, maxRestorable, 0);
   const logRef = doc(db, 'farms', farm.id, 'mortalityLogs', log.id);
   const farmRef = doc(db, 'farms', farm.id);
-  const restoredLive = Math.min(farm.initialChicks, farm.currentLiveChicks + safeDied);
 
   const batch = writeBatch(db);
   batch.delete(logRef);
-  batch.update(farmRef, {
-    currentLiveChicks: restoredLive,
-    updatedAt: serverTimestamp(),
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `farms/${farm.id}/mortalityLogs/${log.id}`);
+  if (safeDied > 0) {
+    batch.update(farmRef, {
+      currentLiveChicks: increment(safeDied),
+      updatedAt: serverTimestamp(),
+    });
   }
+
+  await awaitWithOfflineGrace(
+    batch.commit(),
+    OperationType.DELETE,
+    `farms/${farm.id}/mortalityLogs/${log.id}`
+  );
 }
 
 export async function completeVaccineAndLogCost(
@@ -454,47 +559,114 @@ export async function completeVaccineAndLogCost(
   vaccine: VaccineDoc,
   completedDate: string,
   costKes: number,
-  notes: string
+  notes: string,
+  existingVaccineExpense?: ExpenseDoc | null
 ): Promise<void> {
-  const user = requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
+  const actorName = getActorLabel(user);
+  const nowMs = Date.now();
 
   const safeCost = clampFiniteNumber(costKes, 0, 1000000, 0);
   const safeDate = SCHEMA_LIMITS.datePattern.test(completedDate)
     ? completedDate
     : new Date().toISOString().slice(0, 10);
   const safeNotes = clampString(notes, SCHEMA_LIMITS.notesMax);
+  const baseVer = clampFiniteInt(vaccine.editVersion ?? 1, 1, 1000000, 1);
 
   const vaxRef = doc(db, 'farms', farmId, 'vaccines', vaccine.id);
-  const batch = writeBatch(db);
+  const eventRef = doc(db, 'farms', farmId, 'syncConflicts', makeDocId('sync'));
+  const summaryText =
+    clampString(
+      `${safeCost > 0 ? formatKes(safeCost) : 'No cost logged'} · ${formatDateShort(safeDate)}`,
+      SCHEMA_LIMITS.summaryTextMax
+    ) || 'Vaccine completed';
 
+  // Batch 1 updates the scheduled vaccine milestone and logs the edit event for conflict tracking.
+  const batch = writeBatch(db);
   batch.update(vaxRef, {
     status: 'completed' as VaccineStatus,
     completedDate: safeDate,
     costKes: safeCost,
     notes: safeNotes,
+    editVersion: increment(1),
+    clientEditedAtMs: nowMs,
+    lastEditedByUid: user.uid,
+    lastEditedByName: actorName,
     updatedAt: serverTimestamp(),
   });
+  batch.set(eventRef, {
+    targetType: 'vaccine',
+    targetId: vaccine.id,
+    targetTitle: clampString(vaccine.name, SCHEMA_LIMITS.titleMax) || 'Vaccine',
+    baseVersion: baseVer,
+    clientEditedAtMs: nowMs,
+    actorUid: user.uid,
+    actorName,
+    summaryText,
+    restoreAmountKes: safeCost,
+    restoreCount: 0,
+    restoreExtraCount: 0,
+    restoreDate: safeDate,
+    restoreLabel: clampString(vaccine.method, SCHEMA_LIMITS.quantityLabelMax),
+    restoreCategory: 'vaccine',
+    restoreNotes: safeNotes,
+    resolvedAtMs: 0,
+    resolvedByUid: '',
+    createdAt: serverTimestamp(),
+  });
 
-  if (safeCost > 0) {
-    const expRef = doc(db, 'farms', farmId, 'expenses', makeDocId('exp'));
-    batch.set(expRef, {
-      category: 'vaccine',
-      title: clampString(vaccine.name, SCHEMA_LIMITS.titleMax),
-      amountKes: safeCost,
-      quantityLabel: clampString(vaccine.method, SCHEMA_LIMITS.quantityLabelMax),
-      date: safeDate,
-      notes: safeNotes || 'Logged from vaccine schedule',
-      needsCostReview: false,
-      createdByUid: user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
+  await awaitWithOfflineGrace(
+    batch.commit(),
+    OperationType.WRITE,
+    `farms/${farmId}/vaccines/${vaccine.id}`
+  );
 
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `farms/${farmId}/vaccines/${vaccine.id}`);
+  // Deterministic expense ID per scheduled vaccine prevents duplicate vaccine expenses
+  // if two offline partners mark the same vaccine done before reconnecting.
+  const deterministicExpId = `exp_vax_${vaccine.id}`;
+  const expRef = doc(db, 'farms', farmId, 'expenses', deterministicExpId);
+  if (existingVaccineExpense) {
+    await awaitWithOfflineGrace(
+      updateDoc(expRef, {
+        amountKes: safeCost,
+        date: safeDate,
+        notes: safeNotes || 'Logged from vaccine schedule',
+        editVersion: increment(1),
+        clientEditedAtMs: nowMs,
+        lastEditedByUid: user.uid,
+        lastEditedByName: actorName,
+        updatedAt: serverTimestamp(),
+      }),
+      OperationType.UPDATE,
+      `farms/${farmId}/expenses/${deterministicExpId}`
+    );
+  } else if (safeCost > 0) {
+    // If both offline partners race to create exp_vax_<id>, only the first create succeeds;
+    // any newer edit is automatically synced onto the single doc by reconcileConflictWinner.
+    try {
+      await awaitWithOfflineGrace(
+        setDoc(expRef, {
+          category: 'vaccine',
+          title: clampString(vaccine.name, SCHEMA_LIMITS.titleMax),
+          amountKes: safeCost,
+          quantityLabel: clampString(vaccine.method, SCHEMA_LIMITS.quantityLabelMax),
+          date: safeDate,
+          notes: safeNotes || 'Logged from vaccine schedule',
+          needsCostReview: false,
+          createdByUid: user.uid,
+          editVersion: 1,
+          clientEditedAtMs: nowMs,
+          lastEditedByUid: user.uid,
+          lastEditedByName: actorName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.CREATE,
+        `farms/${farmId}/expenses/${deterministicExpId}`
+      );
+    } catch {
+      // Safe no-op if a partner already created this deterministic vaccine cost record
+    }
   }
 }
 
@@ -509,7 +681,9 @@ export async function addCustomVaccine(
     notes: string;
   }
 ): Promise<void> {
-  const user = requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
+  const actorName = getActorLabel(user);
+  const nowMs = Date.now();
 
   const vaxId = makeDocId('vax');
   const vaxRef = doc(db, 'farms', farmId, 'vaccines', vaxId);
@@ -517,8 +691,8 @@ export async function addCustomVaccine(
     ? payload.scheduledDate
     : new Date().toISOString().slice(0, 10);
 
-  try {
-    await setDoc(vaxRef, {
+  await awaitWithOfflineGrace(
+    setDoc(vaxRef, {
       orderIndex: clampFiniteInt(payload.orderIndex, 1, 30, 1),
       name: clampString(payload.name, SCHEMA_LIMITS.titleMax) || 'Vaccine',
       stageLabel: clampString(payload.stageLabel, SCHEMA_LIMITS.stageLabelMax) || 'Scheduled',
@@ -529,18 +703,23 @@ export async function addCustomVaccine(
       completedDate: '',
       notes: clampString(payload.notes, SCHEMA_LIMITS.notesMax),
       createdByUid: user.uid,
+      editVersion: 1,
+      clientEditedAtMs: nowMs,
+      lastEditedByUid: user.uid,
+      lastEditedByName: actorName,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/vaccines/${vaxId}`);
-  }
+    }),
+    OperationType.CREATE,
+    `farms/${farmId}/vaccines/${vaxId}`
+  );
 }
 
 export async function addOrUpdateEggLog(
   farmId: string,
   payload: {
     id?: string;
+    baseVersion?: number;
     date: string;
     periodType: EggPeriodType;
     traysCount: number;
@@ -549,7 +728,9 @@ export async function addOrUpdateEggLog(
     notes: string;
   }
 ): Promise<void> {
-  const user = requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
+  const actorName = getActorLabel(user);
+  const nowMs = Date.now();
 
   const trays = clampFiniteInt(payload.traysCount, 0, 5000, 0);
   const loose = clampFiniteInt(payload.looseEggs, 0, 29, 0);
@@ -565,25 +746,65 @@ export async function addOrUpdateEggLog(
 
   if (payload.id) {
     const ref = doc(db, 'farms', farmId, 'eggLogs', payload.id);
-    try {
-      await updateDoc(ref, {
-        date: safeDate,
-        periodType: payload.periodType,
-        traysCount: trays,
-        looseEggs: loose,
-        pricePerTrayKes: price,
-        totalIncomeKes,
-        notes: safeNotes,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}/eggLogs/${payload.id}`);
-    }
+    const eventRef = doc(db, 'farms', farmId, 'syncConflicts', makeDocId('sync'));
+    const baseVer = clampFiniteInt(payload.baseVersion ?? 1, 1, 1000000, 1);
+    const looseText = loose > 0 ? ` + ${loose} eggs` : '';
+    const targetTitle = clampString(
+      `Eggs · ${formatDateShort(safeDate)}`,
+      SCHEMA_LIMITS.titleMax
+    ) || 'Egg Log';
+    const summaryText =
+      clampString(
+        `${trays} tray(s)${looseText} · ${formatKes(totalIncomeKes)}`,
+        SCHEMA_LIMITS.summaryTextMax
+      ) || targetTitle;
+
+    const batch = writeBatch(db);
+    batch.update(ref, {
+      date: safeDate,
+      periodType: payload.periodType,
+      traysCount: trays,
+      looseEggs: loose,
+      pricePerTrayKes: price,
+      totalIncomeKes,
+      notes: safeNotes,
+      editVersion: increment(1),
+      clientEditedAtMs: nowMs,
+      lastEditedByUid: user.uid,
+      lastEditedByName: actorName,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(eventRef, {
+      targetType: 'eggLog',
+      targetId: payload.id,
+      targetTitle,
+      baseVersion: baseVer,
+      clientEditedAtMs: nowMs,
+      actorUid: user.uid,
+      actorName,
+      summaryText,
+      restoreAmountKes: price,
+      restoreCount: trays,
+      restoreExtraCount: loose,
+      restoreDate: safeDate,
+      restoreLabel: payload.periodType,
+      restoreCategory: '',
+      restoreNotes: safeNotes,
+      resolvedAtMs: 0,
+      resolvedByUid: '',
+      createdAt: serverTimestamp(),
+    });
+
+    await awaitWithOfflineGrace(
+      batch.commit(),
+      OperationType.UPDATE,
+      `farms/${farmId}/eggLogs/${payload.id}`
+    );
   } else {
     const logId = makeDocId('egg');
     const ref = doc(db, 'farms', farmId, 'eggLogs', logId);
-    try {
-      await setDoc(ref, {
+    await awaitWithOfflineGrace(
+      setDoc(ref, {
         date: safeDate,
         periodType: payload.periodType,
         traysCount: trays,
@@ -592,23 +813,27 @@ export async function addOrUpdateEggLog(
         totalIncomeKes,
         notes: safeNotes,
         createdByUid: user.uid,
+        editVersion: 1,
+        clientEditedAtMs: nowMs,
+        lastEditedByUid: user.uid,
+        lastEditedByName: actorName,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `farms/${farmId}/eggLogs/${logId}`);
-    }
+      }),
+      OperationType.CREATE,
+      `farms/${farmId}/eggLogs/${logId}`
+    );
   }
 }
 
 export async function deleteEggLog(farmId: string, eggLogId: string): Promise<void> {
-  requireVerifiedUser();
+  await requireVerifiedUserAsync();
   const ref = doc(db, 'farms', farmId, 'eggLogs', eggLogId);
-  try {
-    await deleteDoc(ref);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `farms/${farmId}/eggLogs/${eggLogId}`);
-  }
+  await awaitWithOfflineGrace(
+    deleteDoc(ref),
+    OperationType.DELETE,
+    `farms/${farmId}/eggLogs/${eggLogId}`
+  );
 }
 
 export async function updateFarmSettings(
@@ -620,9 +845,15 @@ export async function updateFarmSettings(
     >
   >
 ): Promise<void> {
-  requireVerifiedUser();
+  const user = await requireVerifiedUserAsync();
+  const actorName = getActorLabel(user);
+  const nowMs = Date.now();
   const ref = doc(db, 'farms', farmId);
   const cleanPayload: Record<string, unknown> = {
+    editVersion: increment(1),
+    clientEditedAtMs: nowMs,
+    lastEditedByUid: user.uid,
+    lastEditedByName: actorName,
     updatedAt: serverTimestamp(),
   };
 
@@ -647,10 +878,235 @@ export async function updateFarmSettings(
     cleanPayload.inviteLocked = Boolean(updates.inviteLocked);
   }
 
-  try {
-    await updateDoc(ref, cleanPayload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `farms/${farmId}`);
+  await awaitWithOfflineGrace(
+    updateDoc(ref, cleanPayload),
+    OperationType.UPDATE,
+    `farms/${farmId}`
+  );
+}
+
+export function detectSyncConflicts(events: SyncEventDoc[]): SyncConflictGroup[] {
+  const unresolved = events.filter((ev) => ev.resolvedAtMs === 0);
+  const byTarget = new Map<string, SyncEventDoc[]>();
+
+  for (const ev of unresolved) {
+    const key = `${ev.targetType}:${ev.targetId}`;
+    const list = byTarget.get(key) || [];
+    list.push(ev);
+    byTarget.set(key, list);
+  }
+
+  const groups: SyncConflictGroup[] = [];
+  for (const [key, list] of byTarget.entries()) {
+    if (list.length < 2) continue;
+
+    // Group events by baseVersion; any baseVersion touched by 2+ distinct actors is a simultaneous edit.
+    // For scheduled vaccines, any 2 unresolved completions by different actors also flag a conflict.
+    const byBase = new Map<number, Set<string>>();
+    const allActors = new Set<string>();
+    for (const ev of list) {
+      allActors.add(ev.actorUid);
+      const actors = byBase.get(ev.baseVersion) || new Set<string>();
+      actors.add(ev.actorUid);
+      byBase.set(ev.baseVersion, actors);
+    }
+
+    const isVaccineDoubleDone = list[0].targetType === 'vaccine' && allActors.size >= 2;
+    const hasSharedBaseConflict = Array.from(byBase.values()).some((actors) => actors.size >= 2);
+    if (!isVaccineDoubleDone && !hasSharedBaseConflict) continue;
+
+    const sorted = [...list].sort((a, b) => b.clientEditedAtMs - a.clientEditedAtMs);
+    const newest = sorted[0];
+    const earlier = sorted.find((ev) => ev.actorUid !== newest.actorUid) || sorted[1];
+
+    groups.push({
+      key,
+      targetType: newest.targetType,
+      targetId: newest.targetId,
+      targetTitle: newest.targetTitle,
+      newest,
+      earlier,
+      allEvents: sorted,
+    });
+  }
+
+  groups.sort((a, b) => b.newest.clientEditedAtMs - a.newest.clientEditedAtMs);
+  return groups;
+}
+
+async function applySyncSnapshotToTarget(
+  farmId: string,
+  event: SyncEventDoc,
+  existingVaccineExpense?: ExpenseDoc | null
+): Promise<void> {
+  const safeDate = SCHEMA_LIMITS.datePattern.test(event.restoreDate)
+    ? event.restoreDate
+    : new Date().toISOString().slice(0, 10);
+
+  if (event.targetType === 'expense') {
+    const ref = doc(db, 'farms', farmId, 'expenses', event.targetId);
+    const validCat = ['chicks', 'feed', 'vaccine', 'medicine', 'extra'].includes(
+      event.restoreCategory
+    )
+      ? (event.restoreCategory as ExpenseCategory)
+      : 'extra';
+    await awaitWithOfflineGrace(
+      updateDoc(ref, {
+        category: validCat,
+        title: clampString(event.targetTitle, SCHEMA_LIMITS.titleMax) || 'Farm Cost',
+        amountKes: clampFiniteNumber(event.restoreAmountKes, 0, 10000000, 0),
+        quantityLabel: clampString(event.restoreLabel, SCHEMA_LIMITS.quantityLabelMax),
+        date: safeDate,
+        notes: clampString(event.restoreNotes, SCHEMA_LIMITS.notesMax),
+        editVersion: increment(1),
+        clientEditedAtMs: event.clientEditedAtMs,
+        lastEditedByUid: event.actorUid,
+        lastEditedByName: clampString(event.actorName, SCHEMA_LIMITS.actorNameMax),
+        updatedAt: serverTimestamp(),
+      }),
+      OperationType.UPDATE,
+      `farms/${farmId}/expenses/${event.targetId}`
+    );
+  } else if (event.targetType === 'eggLog') {
+    const ref = doc(db, 'farms', farmId, 'eggLogs', event.targetId);
+    const trays = clampFiniteInt(event.restoreCount, 0, 5000, 0);
+    const loose = clampFiniteInt(event.restoreExtraCount, 0, 29, 0);
+    const price = clampFiniteNumber(event.restoreAmountKes, 0, 5000, 0);
+    const totalIncomeKes = Math.round((trays + loose / 30) * price);
+    const periodType: EggPeriodType = event.restoreLabel === 'weekly' ? 'weekly' : 'daily';
+
+    await awaitWithOfflineGrace(
+      updateDoc(ref, {
+        date: safeDate,
+        periodType,
+        traysCount: trays,
+        looseEggs: loose,
+        pricePerTrayKes: price,
+        totalIncomeKes,
+        notes: clampString(event.restoreNotes, SCHEMA_LIMITS.eggNotesMax),
+        editVersion: increment(1),
+        clientEditedAtMs: event.clientEditedAtMs,
+        lastEditedByUid: event.actorUid,
+        lastEditedByName: clampString(event.actorName, SCHEMA_LIMITS.actorNameMax),
+        updatedAt: serverTimestamp(),
+      }),
+      OperationType.UPDATE,
+      `farms/${farmId}/eggLogs/${event.targetId}`
+    );
+  } else if (event.targetType === 'vaccine') {
+    const vaxRef = doc(db, 'farms', farmId, 'vaccines', event.targetId);
+    const safeCost = clampFiniteNumber(event.restoreAmountKes, 0, 1000000, 0);
+    const safeNotes = clampString(event.restoreNotes, SCHEMA_LIMITS.notesMax);
+    await awaitWithOfflineGrace(
+      updateDoc(vaxRef, {
+        status: 'completed' as VaccineStatus,
+        completedDate: safeDate,
+        costKes: safeCost,
+        notes: safeNotes,
+        editVersion: increment(1),
+        clientEditedAtMs: event.clientEditedAtMs,
+        lastEditedByUid: event.actorUid,
+        lastEditedByName: clampString(event.actorName, SCHEMA_LIMITS.actorNameMax),
+        updatedAt: serverTimestamp(),
+      }),
+      OperationType.UPDATE,
+      `farms/${farmId}/vaccines/${event.targetId}`
+    );
+
+    const deterministicExpId = `exp_vax_${event.targetId}`;
+    const expRef = doc(db, 'farms', farmId, 'expenses', deterministicExpId);
+    if (existingVaccineExpense) {
+      await awaitWithOfflineGrace(
+        updateDoc(expRef, {
+          amountKes: safeCost,
+          date: safeDate,
+          notes: safeNotes || 'Logged from vaccine schedule',
+          editVersion: increment(1),
+          clientEditedAtMs: event.clientEditedAtMs,
+          lastEditedByUid: event.actorUid,
+          lastEditedByName: clampString(event.actorName, SCHEMA_LIMITS.actorNameMax),
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.UPDATE,
+        `farms/${farmId}/expenses/${deterministicExpId}`
+      );
+    } else if (safeCost > 0) {
+      await awaitWithOfflineGrace(
+        setDoc(expRef, {
+          category: 'vaccine',
+          title: clampString(event.targetTitle, SCHEMA_LIMITS.titleMax) || 'Vaccine',
+          amountKes: safeCost,
+          quantityLabel: clampString(event.restoreLabel, SCHEMA_LIMITS.quantityLabelMax),
+          date: safeDate,
+          notes: safeNotes || 'Logged from vaccine schedule',
+          needsCostReview: false,
+          createdByUid: event.actorUid,
+          editVersion: 1,
+          clientEditedAtMs: event.clientEditedAtMs,
+          lastEditedByUid: event.actorUid,
+          lastEditedByName: clampString(event.actorName, SCHEMA_LIMITS.actorNameMax),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.CREATE,
+        `farms/${farmId}/expenses/${deterministicExpId}`
+      );
+    }
+  }
+}
+
+export async function reconcileConflictWinner(
+  farmId: string,
+  conflict: SyncConflictGroup,
+  currentClientEditedAtMs: number,
+  existingVaccineExpense?: ExpenseDoc | null
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  if (currentClientEditedAtMs >= conflict.newest.clientEditedAtMs) return;
+  if (user.uid !== conflict.newest.actorUid) return;
+
+  await applySyncSnapshotToTarget(farmId, conflict.newest, existingVaccineExpense);
+}
+
+export async function resolveConflictGroup(
+  farmId: string,
+  conflict: SyncConflictGroup,
+  choice: 'keep_current' | 'use_earlier',
+  existingVaccineExpense?: ExpenseDoc | null
+): Promise<void> {
+  const user = await requireVerifiedUserAsync();
+  const nowMs = Date.now();
+
+  if (choice === 'use_earlier') {
+    const actorName = getActorLabel(user);
+    const updatedEvent: SyncEventDoc = {
+      ...conflict.earlier,
+      clientEditedAtMs: nowMs,
+      actorUid: user.uid,
+      actorName,
+    };
+    await applySyncSnapshotToTarget(farmId, updatedEvent, existingVaccineExpense);
+  }
+
+  const batch = writeBatch(db);
+  let hasWrites = false;
+  for (const ev of conflict.allEvents) {
+    if (ev.resolvedAtMs === 0) {
+      hasWrites = true;
+      batch.update(doc(db, 'farms', farmId, 'syncConflicts', ev.id), {
+        resolvedAtMs: nowMs,
+        resolvedByUid: user.uid,
+      });
+    }
+  }
+
+  if (hasWrites) {
+    await awaitWithOfflineGrace(
+      batch.commit(),
+      OperationType.UPDATE,
+      `farms/${farmId}/syncConflicts`
+    );
   }
 }
 
